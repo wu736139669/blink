@@ -236,7 +236,8 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     let window = UIWindow(windowScene: windowScene)
     self.window = window
 
-    window.rootViewController = _spCtrl
+    let tabController = MainTabController(spaceController: _spCtrl)
+    window.rootViewController = tabController
     window.isHidden = false
 
     // Await until scene and streams are ready

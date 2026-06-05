@@ -68,8 +68,6 @@ class SpaceController: UIViewController {
   private var _snippetsVC: SnippetsViewController? = nil
   private var _blinkMenu: BlinkMenu? = nil
   private var _bottomTapAreaView = UIView()
-  private var _hostsHomeVC: UIViewController? = nil
-  private var _hostsHomeDismissed = false
 
   // Snips Input Mode tracking
   private var _isSnipsInputModeActive: Bool = false {
@@ -178,8 +176,6 @@ class SpaceController: UIViewController {
   
   override func viewDidAppear(_ animated: Bool) {
     super.viewDidAppear(animated)
-
-    _showHostsHome()
 
     #if targetEnvironment(macCatalyst)
     guard let appBundleUrl = Bundle.main.builtInPlugInsURL else {
@@ -337,34 +333,6 @@ Please go to your subscriptions and cancel one of them!
     currentTerm()?.termView.paste(text)
   }
 
-  private func _showHostsHome() {
-    guard !_hostsHomeDismissed, _hostsHomeVC == nil else { return }
-    let hosts = (BKHosts.all() as? [BKHosts]) ?? []
-    let home = HostsHomeView(hosts: hosts, onConnect: { [weak self] h in
-      self?._hideHostsHome()
-      if let alias = h.host { self?.currentTerm()?.termView.paste("ssh \(alias)\r") }
-    }, onTerminal: { [weak self] in
-      self?._hideHostsHome()
-    })
-    let vc = UIHostingController(rootView: home)
-    vc.view.backgroundColor = .clear
-    vc.view.frame = view.bounds
-    vc.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-    _hostsHomeVC = vc
-    addChild(vc)
-    view.addSubview(vc.view)
-    vc.didMove(toParent: self)
-    view.bringSubviewToFront(vc.view)
-  }
-
-  private func _hideHostsHome() {
-    guard let vc = _hostsHomeVC else { return }
-    vc.willMove(toParent: nil)
-    vc.view.removeFromSuperview()
-    vc.removeFromParent()
-    _hostsHomeVC = nil
-    _hostsHomeDismissed = true
-  }
                    
   @objc func _UISceneDidEnterBackgroundNotification(_ n: Notification) {
     guard let scene = n.object as? UIWindowScene,
@@ -1314,65 +1282,4 @@ extension SpaceController {
     }
   }
 
-}
-
-// MARK: - Hosts Home
-
-private struct HostsHomeView: View {
-  var hosts: [BKHosts]
-  var onConnect: ((BKHosts) -> Void)?
-  var onTerminal: (() -> Void)?
-
-  var body: some View {
-    VStack(spacing: 0) {
-      HStack {
-        VStack(alignment: .leading, spacing: 2) {
-          Text("Blink Shell").font(.system(size: 28, weight: .bold, design: .rounded))
-          Text("\(hosts.count) hosts").font(.subheadline).foregroundColor(.secondary)
-        }
-        Spacer()
-        Button { onTerminal?() } label: {
-          Image(systemName: "terminal").font(.system(size: 16, weight: .medium))
-            .frame(width: 40, height: 40).background(Circle().fill(Color(.tertiarySystemFill)))
-        }
-      }
-      .padding(.horizontal, 20).padding(.top, 8)
-
-      if hosts.isEmpty {
-        VStack(spacing: 16) {
-          Spacer().frame(height: 40)
-          Image(systemName: "server.rack").font(.system(size: 48, weight: .thin)).foregroundColor(.secondary.opacity(0.5))
-          Text("No hosts yet").font(.title2.weight(.semibold))
-          Text("Use config command to add hosts").font(.caption).foregroundColor(.secondary)
-          Button { onTerminal?() } label: { Label("Open Terminal", systemImage: "terminal") }
-            .buttonStyle(.bordered).controlSize(.large)
-        }
-      } else {
-        ScrollView {
-          LazyVStack(spacing: 10) {
-            ForEach(hosts, id: \.host) { host in
-              Button { onConnect?(host) } label: {
-                HStack(spacing: 14) {
-                  ZStack {
-                    RoundedRectangle(cornerRadius: 12).fill(Color.accentColor.opacity(0.1)).frame(width: 48, height: 48)
-                    Image(systemName: "server.rack").font(.system(size: 20)).foregroundColor(.accentColor)
-                  }
-                  VStack(alignment: .leading, spacing: 3) {
-                    Text(host.host ?? "").font(.body.weight(.semibold)).foregroundColor(.primary)
-                    Text(host.hostName ?? "").font(.caption).foregroundColor(.secondary)
-                  }
-                  Spacer()
-                  Circle().fill(Color.green).frame(width: 6, height: 6)
-                }
-                .padding(14)
-                .background(RoundedRectangle(cornerRadius: 14).fill(Color(.systemBackground)).shadow(color: .black.opacity(0.03), radius: 4, y: 2))
-              }
-            }
-          }
-          .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 100)
-        }
-      }
-    }
-    .background(Color(.systemGroupedBackground).ignoresSafeArea())
-  }
 }
