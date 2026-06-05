@@ -4,9 +4,6 @@ import SwiftUI
 class MainTabController: UITabBarController {
 
   let spaceController: SpaceController
-  private func _hasActiveSessions() -> Bool {
-    spaceController._hasActiveSessions()
-  }
 
   init(spaceController: SpaceController) {
     self.spaceController = spaceController
@@ -21,21 +18,23 @@ class MainTabController: UITabBarController {
   }
 
   private func _setup() {
-    // Tab 0: Hosts (default home)
-    let hostsVC = UIHostingController(rootView: HostsTabPage(
-      onConnect: { [weak self] host in self?._connect(host) },
+    // Tab 0: Sessions (home — shows active connections)
+    let sessionsVC = UIHostingController(rootView: SessionsTabPage(
+      hasActiveSessions: { [weak self] in self?._hasActiveSessions() ?? false },
       onOpenTerminal: { [weak self] in self?._openTerminal() },
-      hasActiveSessions: { [weak self] in self?._hasActiveSessions() ?? false }
+      onNewSession: { [weak self] in self?._showNewSessionSheet() }
+    ))
+    let sessionsNav = UINavigationController(rootViewController: sessionsVC)
+    sessionsNav.navigationBar.prefersLargeTitles = true
+    sessionsNav.tabBarItem = UITabBarItem(title: nil, image: UIImage(systemName: "terminal"), selectedImage: UIImage(systemName: "terminal.fill"))
+
+    // Tab 1: Hosts
+    let hostsVC = UIHostingController(rootView: HostsTabPage(
+      onConnect: { [weak self] host in self?._connect(host) }
     ))
     let hostsNav = UINavigationController(rootViewController: hostsVC)
     hostsNav.navigationBar.prefersLargeTitles = true
     hostsNav.tabBarItem = UITabBarItem(title: nil, image: UIImage(systemName: "server.rack"), selectedImage: UIImage(systemName: "server.rack"))
-
-    // Tab 1: Snippets
-    let snippetsVC = UIHostingController(rootView: SnippetsTabPage())
-    let snippetsNav = UINavigationController(rootViewController: snippetsVC)
-    snippetsNav.navigationBar.prefersLargeTitles = true
-    snippetsNav.tabBarItem = UITabBarItem(title: nil, image: UIImage(systemName: "doc.text"), selectedImage: UIImage(systemName: "doc.text.fill"))
 
     // Tab 2: Settings
     let settingsNav = UINavigationController()
@@ -45,9 +44,8 @@ class MainTabController: UITabBarController {
     settingsNav.setViewControllers([settingsVC], animated: false)
     settingsNav.tabBarItem = UITabBarItem(title: nil, image: UIImage(systemName: "gearshape"), selectedImage: UIImage(systemName: "gearshape.fill"))
 
-    viewControllers = [hostsNav, snippetsNav, settingsNav]
+    viewControllers = [sessionsNav, hostsNav, settingsNav]
 
-    // Style
     let appearance = UITabBarAppearance()
     appearance.configureWithDefaultBackground()
     appearance.backgroundColor = .white
@@ -61,32 +59,138 @@ class MainTabController: UITabBarController {
     selectedIndex = 0
   }
 
+  private func _showNewSessionSheet() {
+    let hosts = (BKHosts.all() as? [BKHosts]) ?? []
+    let sheet = UIHostingController(rootView: NewSessionSheet(hosts: hosts, onConnect: { [weak self] host in
+      self?.dismiss(animated: true)
+      self?._connect(host)
+    }, onManual: { [weak self] cmd in
+      self?.dismiss(animated: true)
+      self?._openTerminal(command: cmd)
+    }))
+    if let s = sheet.sheetPresentationController {
+      s.detents = [UISheetPresentationController.Detent.medium(), UISheetPresentationController.Detent.large()]
+      s.prefersGrabberVisible = true
+    }
+    present(sheet, animated: true)
+  }
+
+  private func _hasActiveSessions() -> Bool { spaceController._hasActiveSessions() }
+
   private func _connect(_ host: BKHosts) {
     guard let alias = host.host else { return }
     _openTerminal(command: "ssh \(alias)")
   }
 
   private func _openTerminal(command: String = "") {
-    // If terminal is already presented, just add a new connection to it
     if spaceController.presentingViewController != nil {
-      if !command.isEmpty {
-        spaceController.runShellSessionIntent(command: command)
-      }
+      if !command.isEmpty { spaceController.runShellSessionIntent(command: command) }
       return
     }
-
-    // First open: create shell and present
     if !spaceController._hasActiveSessions() && command.isEmpty {
       spaceController.ensureShell()
     } else if !command.isEmpty {
       spaceController.runShellSessionIntent(command: command)
     }
-
-    spaceController.onDismiss = { [weak self] in
-      self?.dismiss(animated: true)
-    }
+    spaceController.onDismiss = { [weak self] in self?.dismiss(animated: true) }
     spaceController.modalPresentationStyle = .fullScreen
     present(spaceController, animated: true)
+  }
+}
+
+// MARK: - Sessions Tab (Home)
+
+private struct SessionsTabPage: View {
+  var hasActiveSessions: () -> Bool
+  var onOpenTerminal: () -> Void
+  var onNewSession: () -> Void
+
+  var body: some View {
+    List {
+      if hasActiveSessions() {
+        Section(L10n.activeSessions) {
+          Button { onOpenTerminal() } label: {
+            HStack {
+              Image(systemName: "terminal.fill").foregroundColor(.green)
+              Text(L10n.tapToResume).foregroundColor(.primary)
+              Spacer()
+              Circle().fill(Color.green).frame(width: 8, height: 8)
+            }
+          }
+        }
+      }
+      Section {
+        Button { onNewSession() } label: {
+          HStack {
+            Image(systemName: "plus.circle.fill").foregroundColor(.accentColor)
+            Text(L10n.newConnection).foregroundColor(.primary).fontWeight(.medium)
+          }
+        }
+      }
+    }
+    .listStyle(.insetGrouped)
+    .navigationTitle(L10n.sessionsTitle)
+  }
+}
+
+// MARK: - New Session Sheet
+
+private struct NewSessionSheet: View {
+  let hosts: [BKHosts]
+  var onConnect: (BKHosts) -> Void
+  var onManual: (String) -> Void
+  @Environment(\.dismiss) private var dismiss
+  @State private var search = ""
+  @State private var manualCmd = "ssh "
+
+  var body: some View {
+    NavigationView {
+      List {
+        Section(L10n.savedHosts) {
+          if filteredHosts.isEmpty {
+            Text(search.isEmpty ? L10n.noHosts : L10n.noMatch).foregroundColor(.secondary)
+          } else {
+            ForEach(filteredHosts, id: \.host) { host in
+              Button { onConnect(host) } label: {
+                HStack {
+                  Image(systemName: "server.rack").frame(width: 24).foregroundColor(.accentColor)
+                  VStack(alignment: .leading) {
+                    Text(host.host ?? "").font(.body.weight(.medium)).foregroundColor(.primary)
+                    if let hn = host.hostName, !hn.isEmpty {
+                      Text("\(host.user ?? "root")@\(hn)").font(.caption).foregroundColor(.secondary)
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+        Section(L10n.manualInput) {
+          TextField("ssh user@host -p 22", text: $manualCmd)
+            .autocorrectionDisabled().keyboardType(.asciiCapable)
+          Button { onManual(manualCmd) } label: {
+            HStack {
+              Image(systemName: "play.circle.fill").foregroundColor(.accentColor)
+              Text(L10n.connect).fontWeight(.medium)
+            }
+          }
+          .disabled(manualCmd.trimmingCharacters(in: .whitespaces).isEmpty)
+        }
+      }
+      .listStyle(.insetGrouped)
+      .navigationTitle(L10n.newConnection)
+      .navigationBarTitleDisplayMode(.inline)
+      .searchable(text: $search, prompt: L10n.searchHosts)
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) { Button(L10n.cancel) { dismiss() } }
+      }
+    }
+  }
+
+  private var filteredHosts: [BKHosts] {
+    let q = search.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    if q.isEmpty { return hosts }
+    return hosts.filter { ($0.host?.lowercased().contains(q) ?? false) || ($0.hostName?.lowercased().contains(q) ?? false) }
   }
 }
 
@@ -94,12 +198,9 @@ class MainTabController: UITabBarController {
 
 private struct HostsTabPage: View {
   var onConnect: ((BKHosts) -> Void)?
-  var onOpenTerminal: (() -> Void)?
-  var hasActiveSessions: (() -> Bool)?
   @State private var hosts: [BKHosts] = []
   @State private var search = ""
-  @State private var onlineStatus: [String: Bool] = [:]
-  @State private var showAddHost = false
+  @State private var showAdd = false
 
   var body: some View {
     List {
@@ -109,10 +210,9 @@ private struct HostsTabPage: View {
           Image(systemName: "server.rack").font(.system(size: 48)).foregroundColor(.secondary.opacity(0.4))
           Text(L10n.noHosts).font(.title2.weight(.semibold))
           Text(L10n.noHostsHint).font(.subheadline).foregroundColor(.secondary).multilineTextAlignment(.center)
-          Button { onOpenTerminal?() } label: {
-            Label(L10n.openTerminal, systemImage: "terminal").frame(maxWidth: 220)
+          Button { showAdd = true } label: {
+            Label(L10n.addHost, systemImage: "plus").frame(maxWidth: 220)
           }.buttonStyle(.borderedProminent).controlSize(.large)
-          Text(L10n.addHostsInTerminal).font(.caption).foregroundColor(.secondary)
         }.frame(maxWidth: .infinity).padding(.vertical, 20)
       } else {
         ForEach(filtered, id: \.host) { host in
@@ -127,9 +227,6 @@ private struct HostsTabPage: View {
                 Text("\(host.user ?? "root")@\(host.hostName ?? ""):\(host.port ?? 22)").font(.caption).foregroundColor(.secondary)
               }
               Spacer()
-              Circle()
-                .fill((onlineStatus[host.host ?? ""] ?? false) ? Color.green : Color.gray.opacity(0.3))
-                .frame(width: 8, height: 8)
               Image(systemName: "chevron.right").font(.caption).foregroundColor(.secondary)
             }.padding(.vertical, 4)
           }
@@ -137,79 +234,16 @@ private struct HostsTabPage: View {
       }
     }
     .listStyle(.insetGrouped)
-    .navigationTitle(L10n.hostsTitle)
+    .navigationTitle(L10n.hosts)
     .searchable(text: $search, prompt: L10n.searchHosts)
-    .toolbar {
-      ToolbarItem(placement: .navigationBarTrailing) {
-        HStack(spacing: 12) {
-          Button { showAddHost = true } label: { Image(systemName: "plus") }
-          Button { onOpenTerminal?() } label: {
-            ZStack(alignment: .topTrailing) {
-              Image(systemName: "terminal")
-              if hasActiveSessions?() == true {
-                Circle().fill(Color.green).frame(width: 8, height: 8)
-                  .offset(x: 6, y: -2)
-              }
-            }
-          }
-        }
-      }
-    }
-    .sheet(isPresented: $showAddHost) {
-      AddHostSheet {
-        hosts = (BKHosts.all() as? [BKHosts]) ?? []
-        _checkOnline()
-      }
-    }
-    .onAppear {
-      hosts = (BKHosts.all() as? [BKHosts]) ?? []
-      _checkOnline()
-    }
+    .sheet(isPresented: $showAdd) { AddHostSheet { hosts = (BKHosts.all() as? [BKHosts]) ?? [] } }
+    .onAppear { hosts = (BKHosts.all() as? [BKHosts]) ?? [] }
   }
 
   private var filtered: [BKHosts] {
     let q = search.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     if q.isEmpty { return hosts }
     return hosts.filter { ($0.host?.lowercased().contains(q) ?? false) || ($0.hostName?.lowercased().contains(q) ?? false) }
-  }
-
-  private func _checkOnline() {
-    for host in hosts {
-      guard let h = host.hostName, !h.isEmpty else { continue }
-      let port = UInt16(truncating: host.port ?? 22)
-      _ping(host: h, port: port) { [self] alive in
-        DispatchQueue.main.async {
-          var s = onlineStatus; s[host.host ?? ""] = alive; onlineStatus = s
-        }
-      }
-    }
-  }
-
-  private func _ping(host: String, port: UInt16, completion: @escaping (Bool) -> Void) {
-    let conn = NWConnection(host: NWEndpoint.Host(host), port: NWEndpoint.Port(rawValue: port)!, using: .tcp)
-    conn.stateUpdateHandler = { state in
-      switch state {
-      case .ready: conn.cancel(); completion(true)
-      case .failed, .cancelled: completion(false)
-      default: break
-      }
-    }
-    conn.start(queue: .global())
-    DispatchQueue.global().asyncAfter(deadline: .now() + 2) { conn.cancel() }
-  }
-}
-
-// MARK: - Snippets Tab
-
-private struct SnippetsTabPage: View {
-  var body: some View {
-    List {
-      VStack(spacing: 16) {
-        Image(systemName: "doc.text").font(.system(size: 48)).foregroundColor(.secondary.opacity(0.4))
-        Text(L10n.snippetsTitle).font(.title2.weight(.semibold))
-        Text(L10n.snippetsComing).font(.subheadline).foregroundColor(.secondary)
-      }.frame(maxWidth: .infinity).padding(.vertical, 40)
-    }.listStyle(.insetGrouped).navigationTitle(L10n.snippetsTitle)
   }
 }
 
@@ -235,18 +269,14 @@ private struct SettingsTabPage: View {
         HStack {
           Label(entitlements.currentPlanName(), systemImage: "star.fill").foregroundColor(.accentColor)
           Spacer()
-          if !entitlements.hasActiveSubscriptions() {
-            Button(L10n.getPro){}.buttonStyle(.borderedProminent).controlSize(.small)
-          }
+          if !entitlements.hasActiveSubscriptions() { Button(L10n.getPro){}.buttonStyle(.borderedProminent).controlSize(.small) }
         }
       } header: { Text(L10n.subscription) }
-
       Section(L10n.appearance) {
         NavigationLink { ThemePicker() } label: { LabeledContent(L10n.theme, value: BLKDefaults.selectedThemeName() ?? "Default") }
         NavigationLink { FontPicker() } label: { LabeledContent(L10n.font, value: BLKDefaults.selectedFontName() ?? "SF Mono") }
         HStack {
-          Text(L10n.fontSize)
-          Spacer()
+          Text(L10n.fontSize); Spacer()
           Stepper("\(curFontSize)pt", value: $curFontSize, in: 8...24)
             .onChange(of: curFontSize) { v in BLKDefaults.setFontSize(NSNumber(value: v)) }
         }
@@ -258,57 +288,34 @@ private struct SettingsTabPage: View {
           Text(L10n.kbLight).tag(BKKeyboardStyle.light)
           Text(L10n.kbDark).tag(BKKeyboardStyle.dark)
           Text(L10n.kbSystem).tag(BKKeyboardStyle.system)
-        }
-        .onChange(of: kbStyle) { v in BLKDefaults.setKeyboardStyle(v) }
+        }.onChange(of: kbStyle) { v in BLKDefaults.setKeyboardStyle(v) }
       }
-
       Section(L10n.connection) {
         Button {
-          let vc = UIHostingController(rootView: KeyListView().environmentObject(nav))
-          nav.navController.pushViewController(vc, animated: true)
-        } label: {
-          LabeledContent(L10n.keys, value: "\(keysCount)")
-        }
+          let vc = UIHostingController(rootView: KeyListView().environmentObject(nav)); nav.navController.pushViewController(vc, animated: true)
+        } label: { LabeledContent(L10n.keys, value: "\(keysCount)") }
         Button {
-          let vc = UIHostingController(rootView: HostListView().environmentObject(nav))
-          nav.navController.pushViewController(vc, animated: true)
-        } label: {
-          LabeledContent(L10n.hosts, value: "\(hostsCount)")
-        }
+          let vc = UIHostingController(rootView: HostListView().environmentObject(nav)); nav.navController.pushViewController(vc, animated: true)
+        } label: { LabeledContent(L10n.hosts, value: "\(hostsCount)") }
         HStack {
-          Text(L10n.defaultUser)
-          Spacer()
-          TextField("root", text: $defaultUser)
-            .multilineTextAlignment(.trailing).foregroundColor(.secondary)
+          Text(L10n.defaultUser); Spacer()
+          TextField("root", text: $defaultUser).multilineTextAlignment(.trailing).foregroundColor(.secondary)
             .onChange(of: defaultUser) { v in BLKDefaults.setDefaultUserName(v) }
         }
       }
-
       Section(L10n.advanced) {
         Picker(L10n.language, selection: $appLang) {
-          Text(L10n.langAuto).tag("auto")
-          Text("中文").tag("zh")
-          Text("English").tag("en")
-        }
-        .onChange(of: appLang) { v in UserDefaults.standard.set(v, forKey: "blink_app_lang") }
+          Text(L10n.langAuto).tag("auto"); Text("中文").tag("zh"); Text("English").tag("en")
+        }.onChange(of: appLang) { v in UserDefaults.standard.set(v, forKey: "blink_app_lang") }
         Toggle(L10n.iCloudSync, isOn: $iCloudOn)
           .onChange(of: iCloudOn) { v in BKUserConfigurationManager.setUserSettingsValue(v, forKey: BKUserConfigiCloud) }
         Toggle(L10n.autoLock, isOn: $autoLockOn)
           .onChange(of: autoLockOn) { v in BKUserConfigurationManager.setUserSettingsValue(v, forKey: BKUserConfigAutoLock) }
       }
-
-      Section(L10n.about) {
-        LabeledContent(L10n.version, value: UIApplication.blinkShortVersion() ?? "")
-      }
+      Section(L10n.about) { LabeledContent(L10n.version, value: UIApplication.blinkShortVersion() ?? "") }
     }
-    .listStyle(.insetGrouped)
-    .navigationTitle(L10n.settingsTitle)
-    .onAppear { _refresh() }
-  }
-
-  private func _refresh() {
-    hostsCount = BKHosts.all()?.count ?? 0
-    keysCount = BKPubKey.all().count
+    .listStyle(.insetGrouped).navigationTitle(L10n.settingsTitle)
+    .onAppear { hostsCount = BKHosts.all()?.count ?? 0; keysCount = BKPubKey.all().count }
   }
 }
 
@@ -318,10 +325,9 @@ private struct ThemePicker: View {
     List((BKTheme.all() as? [BKTheme]) ?? [], id: \.name) { t in
       Button { BLKDefaults.setThemeName(t.name); selected = t.name ?? "" } label: {
         HStack { Text(t.name ?? "").foregroundColor(.primary); Spacer()
-          if t.name == selected { Image(systemName: "checkmark").foregroundColor(.accentColor) }
-        }
+          if t.name == selected { Image(systemName: "checkmark").foregroundColor(.accentColor) } }
       }
-    }.navigationTitle("Theme")
+    }.navigationTitle(L10n.theme)
   }
 }
 
@@ -331,10 +337,45 @@ private struct FontPicker: View {
     List((BKFont.all() as? [BKFont]) ?? [], id: \.name) { f in
       Button { BLKDefaults.setFontName(f.name); selected = f.name ?? "" } label: {
         HStack { Text(f.name ?? "").foregroundColor(.primary); Spacer()
-          if f.name == selected { Image(systemName: "checkmark").foregroundColor(.accentColor) }
-        }
+          if f.name == selected { Image(systemName: "checkmark").foregroundColor(.accentColor) } }
       }
-    }.navigationTitle("Font")
+    }.navigationTitle(L10n.font)
+  }
+}
+
+// MARK: - Add Host Sheet
+
+private struct AddHostSheet: View {
+  var onDone: (() -> Void)?
+  @Environment(\.dismiss) private var dismiss
+  @State private var alias = ""; @State private var hostName = ""; @State private var port = "22"
+  @State private var moshPort = ""; @State private var user = "root"
+
+  var body: some View {
+    NavigationView {
+      Form {
+        Section { TextField(L10n.alias, text: $alias).autocorrectionDisabled()
+          TextField(L10n.hostname, text: $hostName).autocorrectionDisabled().keyboardType(.URL)
+          TextField(L10n.port, text: $port).keyboardType(.numberPad)
+          TextField(L10n.user, text: $user).autocorrectionDisabled()
+          TextField(L10n.moshPort, text: $moshPort).keyboardType(.numberPad) }
+      }
+      .navigationTitle(L10n.newHost).navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) { Button(L10n.cancel) { dismiss() } }
+        ToolbarItem(placement: .confirmationAction) { Button(L10n.save) { _save() }.disabled(alias.isEmpty || hostName.isEmpty) }
+      }
+    }
+  }
+
+  private func _save() {
+    let mp = moshPort.isEmpty ? "" : moshPort
+    let _ = BKHosts.saveHost(nil, withNewHost: alias, hostName: hostName, sshPort: port, user: user,
+      password: nil, hostKey: "", moshServer: "", moshPredictOverwrite: nil,
+      moshExperimentalIP: BKMoshExperimentalIPNone, moshPortRange: mp, startUpCmd: "",
+      prediction: BKMoshPredictionAdaptive, proxyCmd: "", proxyJump: "",
+      sshConfigAttachment: "", fpDomainsJSON: nil, agentForwardPrompt: BKAgentForwardNo, agentForwardKeys: [])
+    onDone?(); dismiss()
   }
 }
 
@@ -343,21 +384,25 @@ private struct FontPicker: View {
 private enum L10n {
   static var isZh: Bool {
     let pref = UserDefaults.standard.string(forKey: "blink_app_lang") ?? "auto"
-    if pref == "zh" { return true }
-    if pref == "en" { return false }
+    if pref == "zh" { return true }; if pref == "en" { return false }
     return Locale.current.languageCode?.starts(with: "zh") == true
   }
+  static var sessionsTitle: String { isZh ? "会话" : "Sessions" }
+  static var activeSessions: String { isZh ? "活跃会话" : "Active Sessions" }
+  static var tapToResume: String { isZh ? "点击恢复终端会话" : "Tap to resume terminal" }
+  static var newConnection: String { isZh ? "新建连接" : "New Connection" }
+  static var savedHosts: String { isZh ? "已保存的主机" : "Saved Hosts" }
+  static var manualInput: String { isZh ? "手动输入" : "Manual Input" }
+  static var connect: String { isZh ? "连接" : "Connect" }
+  static var noMatch: String { isZh ? "无匹配结果" : "No matches" }
+  static var addHost: String { isZh ? "添加主机" : "Add Host" }
   static var langAuto: String { isZh ? "跟随系统" : "Auto" }
   static var language: String { isZh ? "语言" : "Language" }
-  static let tabHosts: String = { Locale.current.languageCode?.starts(with: "zh") == true ? "主机" : "Hosts" }()
-  static let tabSnippets: String = { Locale.current.languageCode?.starts(with: "zh") == true ? "片段" : "Snippets" }()
-  static let tabSettings: String = { Locale.current.languageCode?.starts(with: "zh") == true ? "设置" : "Settings" }()
   static var hostsTitle: String { isZh ? "Blink Shell" : "Blink Shell" }
   static var noHosts: String { isZh ? "还没有主机" : "No hosts" }
   static var noHostsHint: String { isZh ? "在设置中添加主机，或使用 config 命令" : "Add hosts in Settings or use config command" }
   static var searchHosts: String { isZh ? "搜索主机..." : "Search hosts..." }
   static var openTerminal: String { isZh ? "打开终端" : "Open Terminal" }
-  static var addHostsInTerminal: String { isZh ? "也可以在终端中直接添加主机" : "You can also add hosts directly in the terminal" }
   static var snippetsTitle: String { isZh ? "片段" : "Snippets" }
   static var snippetsComing: String { isZh ? "即将推出" : "Coming soon" }
   static var settingsTitle: String { isZh ? "设置" : "Settings" }
@@ -380,9 +425,6 @@ private enum L10n {
   static var about: String { isZh ? "关于" : "About" }
   static var version: String { isZh ? "版本" : "Version" }
   static var done: String { isZh ? "完成" : "Done" }
-  static var kbLight: String { isZh ? "浅色" : "Light" }
-  static var kbDark: String { isZh ? "深色" : "Dark" }
-  static var kbSystem: String { isZh ? "跟随系统" : "System" }
   static var cancel: String { isZh ? "取消" : "Cancel" }
   static var save: String { isZh ? "保存" : "Save" }
   static var newHost: String { isZh ? "新主机" : "New Host" }
@@ -391,47 +433,7 @@ private enum L10n {
   static var port: String { isZh ? "端口" : "Port" }
   static var user: String { isZh ? "用户" : "User" }
   static var moshPort: String { isZh ? "Mosh 端口" : "Mosh Port" }
-}
-
-// MARK: - Add Host Sheet
-
-private struct AddHostSheet: View {
-  var onDone: (() -> Void)?
-  @Environment(\.dismiss) private var dismiss
-  @State private var alias = ""
-  @State private var hostName = ""
-  @State private var port = "22"
-  @State private var moshPort = ""
-  @State private var user = "root"
-
-  var body: some View {
-    NavigationView {
-      Form {
-        Section {
-          TextField(L10n.alias, text: $alias).autocorrectionDisabled()
-          TextField(L10n.hostname, text: $hostName).autocorrectionDisabled().keyboardType(.URL)
-          TextField(L10n.port, text: $port).keyboardType(.numberPad)
-          TextField(L10n.user, text: $user).autocorrectionDisabled()
-          TextField(L10n.moshPort, text: $moshPort).keyboardType(.numberPad)
-        }
-      }
-      .navigationTitle(L10n.newHost)
-      .navigationBarTitleDisplayMode(.inline)
-      .toolbar {
-        ToolbarItem(placement: .cancellationAction) { Button(L10n.cancel) { dismiss() } }
-        ToolbarItem(placement: .confirmationAction) { Button(L10n.save) { _save() }.disabled(alias.isEmpty || hostName.isEmpty) }
-      }
-    }
-  }
-
-  private func _save() {
-    let moshRange = moshPort.isEmpty ? "" : moshPort
-    let _ = BKHosts.saveHost(nil, withNewHost: alias, hostName: hostName, sshPort: port, user: user,
-      password: nil, hostKey: "", moshServer: "", moshPredictOverwrite: nil,
-      moshExperimentalIP: BKMoshExperimentalIPNone, moshPortRange: moshRange, startUpCmd: "",
-      prediction: BKMoshPredictionAdaptive, proxyCmd: "", proxyJump: "",
-      sshConfigAttachment: "", fpDomainsJSON: nil, agentForwardPrompt: BKAgentForwardNo, agentForwardKeys: [])
-    onDone?()
-    dismiss()
-  }
+  static var kbLight: String { isZh ? "浅色" : "Light" }
+  static var kbDark: String { isZh ? "深色" : "Dark" }
+  static var kbSystem: String { isZh ? "跟随系统" : "System" }
 }
