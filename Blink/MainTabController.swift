@@ -18,44 +18,27 @@ class MainTabController: UITabBarController {
   }
 
   private func _setup() {
-    // Tab 0: Terminal
-    spaceController.tabBarItem = UITabBarItem(
-      title: nil,
-      image: UIImage(systemName: "terminal"),
-      selectedImage: UIImage(systemName: "terminal.fill"))
-
-    // Tab 1: Hosts
+    // Tab 0: Hosts (default home)
     let hostsVC = UIHostingController(rootView: HostsTabPage(
-      onConnect: { [weak self] host in
-        self?._connect(host)
-      }
+      onConnect: { [weak self] host in self?._connect(host) }
     ))
     let hostsNav = UINavigationController(rootViewController: hostsVC)
     hostsNav.navigationBar.prefersLargeTitles = true
-    hostsNav.tabBarItem = UITabBarItem(
-      title: nil,
-      image: UIImage(systemName: "server.rack"),
-      selectedImage: UIImage(systemName: "server.rack"))
+    hostsNav.tabBarItem = UITabBarItem(title: nil, image: UIImage(systemName: "server.rack"), selectedImage: UIImage(systemName: "server.rack"))
 
-    // Tab 2: Snippets
+    // Tab 1: Snippets
     let snippetsVC = UIHostingController(rootView: SnippetsTabPage())
     let snippetsNav = UINavigationController(rootViewController: snippetsVC)
     snippetsNav.navigationBar.prefersLargeTitles = true
-    snippetsNav.tabBarItem = UITabBarItem(
-      title: nil,
-      image: UIImage(systemName: "doc.text"),
-      selectedImage: UIImage(systemName: "doc.text.fill"))
+    snippetsNav.tabBarItem = UITabBarItem(title: nil, image: UIImage(systemName: "doc.text"), selectedImage: UIImage(systemName: "doc.text.fill"))
 
-    // Tab 3: Settings
+    // Tab 2: Settings
     let settingsVC = UIHostingController(rootView: SettingsTabPage())
     let settingsNav = UINavigationController(rootViewController: settingsVC)
     settingsNav.navigationBar.prefersLargeTitles = true
-    settingsNav.tabBarItem = UITabBarItem(
-      title: nil,
-      image: UIImage(systemName: "gearshape"),
-      selectedImage: UIImage(systemName: "gearshape.fill"))
+    settingsNav.tabBarItem = UITabBarItem(title: nil, image: UIImage(systemName: "gearshape"), selectedImage: UIImage(systemName: "gearshape.fill"))
 
-    viewControllers = [spaceController, hostsNav, snippetsNav, settingsNav]
+    viewControllers = [hostsNav, snippetsNav, settingsNav]
 
     // Style
     let appearance = UITabBarAppearance()
@@ -65,23 +48,29 @@ class MainTabController: UITabBarController {
     item.normal.iconColor = UIColor(red: 0.68, green: 0.68, blue: 0.70, alpha: 1)
     item.selected.iconColor = UIColor(red: 0.23, green: 0.51, blue: 0.96, alpha: 1)
     appearance.stackedLayoutAppearance = item
-    appearance.inlineLayoutAppearance = item
-    appearance.compactInlineLayoutAppearance = item
     tabBar.standardAppearance = appearance
     if #available(iOS 15.0, *) { tabBar.scrollEdgeAppearance = appearance }
 
-    // Start on Hosts tab
-    selectedIndex = 1
+    selectedIndex = 0
   }
 
   private func _connect(_ host: BKHosts) {
-    selectedIndex = 0
     guard let alias = host.host else { return }
+
+    spaceController.onAllSessionsClosed = { [weak self] in
+      self?.spaceController.dismiss(animated: true)
+    }
+
+    // Give terminal a fresh shell with the ssh command
     spaceController.runShellSessionIntent(command: "ssh \(alias)")
+
+    // Present terminal fullscreen
+    spaceController.modalPresentationStyle = .fullScreen
+    present(spaceController, animated: true)
   }
 }
 
-// MARK: - Tab Pages
+// MARK: - Hosts Tab
 
 private struct HostsTabPage: View {
   var onConnect: ((BKHosts) -> Void)?
@@ -97,28 +86,26 @@ private struct HostsTabPage: View {
           Text("Add hosts in Settings or use config command").font(.subheadline).foregroundColor(.secondary)
         }.frame(maxWidth: .infinity).padding(.vertical, 40)
       } else {
-        Section("All Hosts") {
-          ForEach(filtered, id: \.host) { host in
-            Button { onConnect?(host) } label: {
-              HStack(spacing: 12) {
-                ZStack {
-                  RoundedRectangle(cornerRadius: 8).fill(Color.accentColor.opacity(0.1)).frame(width: 40, height: 40)
-                  Image(systemName: "server.rack").font(.system(size: 18)).foregroundColor(.accentColor)
-                }
-                VStack(alignment: .leading, spacing: 2) {
-                  Text(host.host ?? "").font(.body.weight(.medium)).foregroundColor(.primary)
-                  Text("\(host.user ?? "root")@\(host.hostName ?? ""):\(host.port ?? 22)").font(.caption).foregroundColor(.secondary)
-                }
-                Spacer()
-                Circle().fill(Color.green).frame(width: 8, height: 8)
-              }.padding(.vertical, 2)
-            }
+        ForEach(filtered, id: \.host) { host in
+          Button { onConnect?(host) } label: {
+            HStack(spacing: 12) {
+              ZStack {
+                RoundedRectangle(cornerRadius: 8).fill(Color.accentColor.opacity(0.1)).frame(width: 44, height: 44)
+                Image(systemName: "server.rack").font(.system(size: 18)).foregroundColor(.accentColor)
+              }
+              VStack(alignment: .leading, spacing: 2) {
+                Text(host.host ?? "").font(.body.weight(.medium)).foregroundColor(.primary)
+                Text("\(host.user ?? "root")@\(host.hostName ?? ""):\(host.port ?? 22)").font(.caption).foregroundColor(.secondary)
+              }
+              Spacer()
+              Image(systemName: "chevron.right").font(.caption).foregroundColor(.secondary)
+            }.padding(.vertical, 4)
           }
         }
       }
     }
     .listStyle(.insetGrouped)
-    .navigationTitle("Hosts")
+    .navigationTitle("Blink Shell")
     .searchable(text: $search, prompt: "Search hosts")
     .onAppear { hosts = (BKHosts.all() as? [BKHosts]) ?? [] }
   }
@@ -130,6 +117,8 @@ private struct HostsTabPage: View {
   }
 }
 
+// MARK: - Snippets Tab
+
 private struct SnippetsTabPage: View {
   var body: some View {
     List {
@@ -138,11 +127,11 @@ private struct SnippetsTabPage: View {
         Text("Snippets").font(.title2.weight(.semibold))
         Text("Coming soon").font(.subheadline).foregroundColor(.secondary)
       }.frame(maxWidth: .infinity).padding(.vertical, 40)
-    }
-    .listStyle(.insetGrouped)
-    .navigationTitle("Snippets")
+    }.listStyle(.insetGrouped).navigationTitle("Snippets")
   }
 }
+
+// MARK: - Settings Tab
 
 private struct SettingsTabPage: View {
   @StateObject private var entitlements = EntitlementsManager.shared
@@ -163,9 +152,7 @@ private struct SettingsTabPage: View {
       }
       Section("Connection") {
         NavigationLink { KeyListView() } label: { LabeledContent("Keys", value: "\(BKPubKey.all().count)") }
-        NavigationLink {} label: {
-          Button { /* switch to hosts tab */ } label: { LabeledContent("Hosts", value: "\(hostsCount)") }
-        }
+        LabeledContent("Hosts", value: "\(hostsCount)")
       }
       Section("About") {
         LabeledContent("Version", value: UIApplication.blinkShortVersion() ?? "")

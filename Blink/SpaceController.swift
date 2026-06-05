@@ -68,6 +68,7 @@ class SpaceController: UIViewController {
   private var _snippetsVC: SnippetsViewController? = nil
   private var _blinkMenu: BlinkMenu? = nil
   private var _bottomTapAreaView = UIView()
+  var onAllSessionsClosed: (() -> Void)?
 
   // Snips Input Mode tracking
   private var _isSnipsInputModeActive: Bool = false {
@@ -453,7 +454,8 @@ Please go to your subscriptions and cancel one of them!
     SessionRegistry.shared.remove(forKey: currentKey)
     _viewportsKeys.remove(at: idx)
     if _viewportsKeys.isEmpty {
-      _newShellAction(animated: false)
+      if let cb = onAllSessionsClosed { cb() }
+      else { _newShellAction(animated: false) }
       return
     }
 
