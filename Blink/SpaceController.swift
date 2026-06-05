@@ -69,25 +69,7 @@ class SpaceController: UIViewController {
   private var _blinkMenu: BlinkMenu? = nil
   private var _bottomTapAreaView = UIView()
   var onAllSessionsClosed: (() -> Void)?
-
-  /// When inside a UINavigationController, add top inset so terminal content clears the nav bar
-  override var additionalSafeAreaInsets: UIEdgeInsets {
-    get {
-      if navigationController != nil {
-        return UIEdgeInsets(top: 0, left: 0, bottom: 0, right: 0)
-      }
-      return super.additionalSafeAreaInsets
-    }
-    set { super.additionalSafeAreaInsets = newValue }
-  }
-
-  override func viewSafeAreaInsetsDidChange() {
-    super.viewSafeAreaInsetsDidChange()
-    // Force terminal layout when safe area changes (e.g. inside UINavigationController)
-    forEachActive { ctrl in
-      ctrl.termView.constraintManager.update(ctrl.termView.currentLayoutMode())
-    }
-  }
+  private var _closeBtn: UIButton?
 
   func _closeAllSessions() {
     let saved = onAllSessionsClosed
@@ -298,6 +280,15 @@ class SpaceController: UIViewController {
 //    view.addSubview(_faceCam)
 //    addChild(_faceCam.controller)
     DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) { self.alertSubscriptionGroupViolation() }
+
+    // Close button for modal mode
+    let btn = UIButton(type: .system)
+    btn.setImage(UIImage(systemName: "xmark.circle.fill"), for: .normal)
+    btn.tintColor = UIColor.gray.withAlphaComponent(0.6)
+    btn.addTarget(self, action: #selector(_onCloseTap), for: .touchUpInside)
+    btn.isHidden = true
+    view.addSubview(btn)
+    _closeBtn = btn
   }
   
   func alertSubscriptionGroupViolation() {
@@ -353,6 +344,14 @@ Please go to your subscriptions and cancel one of them!
   override func viewDidAppear(_ animated: Bool) {
     super.viewDidAppear(animated)
 
+    // Position close button below safe area when in modal mode
+    if let btn = _closeBtn, onAllSessionsClosed != nil {
+      let top = view.safeAreaInsets.top + 4
+      btn.frame = CGRect(x: view.bounds.width - 44, y: top, width: 36, height: 36)
+      btn.isHidden = false
+      view.bringSubviewToFront(btn)
+    }
+
     #if targetEnvironment(macCatalyst)
     guard let appBundleUrl = Bundle.main.builtInPlugInsURL else { return }
     let helperBundleUrl = appBundleUrl.appendingPathComponent("AppKitBridge.bundle")
@@ -362,6 +361,10 @@ Please go to your subscriptions and cancel one of them!
     let selector = NSSelectorFromString("tuneStyle")
     object.perform(selector)
     #endif
+  }
+
+  @objc private func _onCloseTap() {
+    onAllSessionsClosed?()
   }
 
   @objc func _UISceneDidEnterBackgroundNotification(_ n: Notification) {
