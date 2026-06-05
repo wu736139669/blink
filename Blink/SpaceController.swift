@@ -331,8 +331,6 @@ Please go to your subscriptions and cancel one of them!
     currentTerm()?.termView.paste(text)
   }
 
-  }
-
   override func viewDidAppear(_ animated: Bool) {
     super.viewDidAppear(animated)
 
