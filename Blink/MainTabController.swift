@@ -101,11 +101,12 @@ class MainTabController: UITabBarController {
       if !command.isEmpty { spaceController.runShellSessionIntent(command: command) }
       return
     }
-    spaceController._closeAllSessions()
+    // Only create new shell if no existing sessions (preserves restored sessions)
+    if spaceController._sessionList().isEmpty {
+      spaceController.ensureShell()
+    }
     if !command.isEmpty {
       spaceController.runShellSessionIntent(command: command)
-    } else {
-      spaceController.ensureShell()
     }
     spaceController.onDismiss = { [weak self] in self?.dismiss(animated: true) }
     spaceController.modalPresentationStyle = .fullScreen
