@@ -69,6 +69,7 @@ class SpaceController: UIViewController {
   private var _blinkMenu: BlinkMenu? = nil
   private var _bottomTapAreaView = UIView()
   private var _hostsHomeVC: UIViewController? = nil
+  private var _hostsHomeDismissed = false
 
   // Snips Input Mode tracking
   private var _isSnipsInputModeActive: Bool = false {
@@ -177,7 +178,9 @@ class SpaceController: UIViewController {
   
   override func viewDidAppear(_ animated: Bool) {
     super.viewDidAppear(animated)
-    
+
+    _showHostsHome()
+
     #if targetEnvironment(macCatalyst)
     guard let appBundleUrl = Bundle.main.builtInPlugInsURL else {
       return
@@ -262,7 +265,6 @@ class SpaceController: UIViewController {
     
     if _viewportsKeys.isEmpty {
       _newShellAction(animated: false)
-      _showHostsHome()
     } else if let key = _currentKey {
       let term: TermController = SessionRegistry.shared[key]
       term.delegate = self
@@ -336,7 +338,7 @@ Please go to your subscriptions and cancel one of them!
   }
 
   private func _showHostsHome() {
-    guard _hostsHomeVC == nil else { return }
+    guard !_hostsHomeDismissed, _hostsHomeVC == nil else { return }
     let hosts = (BKHosts.all() as? [BKHosts]) ?? []
     let home = HostsHomeView(hosts: hosts, onConnect: { [weak self] h in
       self?._hideHostsHome()
@@ -361,6 +363,7 @@ Please go to your subscriptions and cancel one of them!
     vc.view.removeFromSuperview()
     vc.removeFromParent()
     _hostsHomeVC = nil
+    _hostsHomeDismissed = true
   }
                    
   @objc func _UISceneDidEnterBackgroundNotification(_ n: Notification) {
