@@ -63,10 +63,16 @@ class MainTabController: UITabBarController {
   }
 
   private func _openTerminal(command: String = "") {
-    spaceController._closeAllSessions()
-    spaceController.runShellSessionIntent(command: command)
+    // Only create a new shell if there are no existing sessions (first open)
+    // Otherwise, resume whatever was left from last time
+    if !spaceController._hasActiveSessions() && command.isEmpty {
+      spaceController.ensureShell()
+    } else if !command.isEmpty {
+      spaceController.runShellSessionIntent(command: command)
+    }
 
     spaceController.onAllSessionsClosed = { [weak self] in
+      // Just dismiss — don't kill sessions, they persist in background
       self?.dismiss(animated: true)
     }
     spaceController.modalPresentationStyle = .fullScreen

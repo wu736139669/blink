@@ -93,6 +93,10 @@ class SpaceController: UIViewController {
     }
   }
 
+  func _hasActiveSessions() -> Bool {
+    !_viewportsKeys.isEmpty
+  }
+
   // Snips Input Mode tracking
   private var _isSnipsInputModeActive: Bool = false {
     didSet {
