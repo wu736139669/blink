@@ -175,32 +175,7 @@ class SpaceController: UIViewController {
       }
     }
   }
-  
-  override func viewDidAppear(_ animated: Bool) {
-    super.viewDidAppear(animated)
 
-    #if targetEnvironment(macCatalyst)
-    guard let appBundleUrl = Bundle.main.builtInPlugInsURL else {
-      return
-    }
-    
-    let helperBundleUrl = appBundleUrl.appendingPathComponent("AppKitBridge.bundle")
-    
-    guard let bundle = Bundle(url: helperBundleUrl) else {
-      return
-    }
-    
-    bundle.load()
-    
-    guard let object = NSClassFromString("AppBridge") as? NSObjectProtocol else {
-      return
-    }
-    
-    let selector = NSSelectorFromString("tuneStyle")
-    object.perform(selector)
-    #endif
-  }
-  
   private func setupOverlayConstraints() {
     // Overlay positioning to wrap safe areas and keyboard.
     let keyboardGuide = view.keyboardLayoutGuide
@@ -361,8 +336,16 @@ Please go to your subscriptions and cancel one of them!
     if let btn = _backBtn { view.bringSubviewToFront(btn) }
 
     #if targetEnvironment(macCatalyst)
+    guard let appBundleUrl = Bundle.main.builtInPlugInsURL else { return }
+    let helperBundleUrl = appBundleUrl.appendingPathComponent("AppKitBridge.bundle")
+    guard let bundle = Bundle(url: helperBundleUrl) else { return }
+    bundle.load()
+    guard let object = NSClassFromString("AppBridge") as? NSObjectProtocol else { return }
+    let selector = NSSelectorFromString("tuneStyle")
+    object.perform(selector)
+    #endif
+  }
 
-                   
   @objc func _UISceneDidEnterBackgroundNotification(_ n: Notification) {
     guard let scene = n.object as? UIWindowScene,
           view.window?.windowScene === scene
