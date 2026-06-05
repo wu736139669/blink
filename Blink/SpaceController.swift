@@ -85,7 +85,7 @@ class SpaceController: UIViewController {
     super.viewSafeAreaInsetsDidChange()
     // Force terminal layout when safe area changes (e.g. inside UINavigationController)
     forEachActive { ctrl in
-      ctrl.termView.constraintManager.updateLayoutMode(ctrl.termView.currentLayoutMode())
+      ctrl.termView.constraintManager.update(ctrl.termView.currentLayoutMode())
     }
   }
 
