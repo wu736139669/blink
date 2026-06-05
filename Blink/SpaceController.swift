@@ -69,6 +69,7 @@ class SpaceController: UIViewController {
   private var _blinkMenu: BlinkMenu? = nil
   private var _bottomTapAreaView = UIView()
   var onAllSessionsClosed: (() -> Void)?
+  private var _backBtn: UIButton?
 
   // Snips Input Mode tracking
   private var _isSnipsInputModeActive: Bool = false {
@@ -255,7 +256,9 @@ class SpaceController: UIViewController {
     
     _overlay.isUserInteractionEnabled = false
     view.addSubview(_overlay)
-    
+
+    _setupBackButton()
+
     _registerForNotifications()
     
     setupOverlayConstraints()
@@ -333,6 +336,31 @@ Please go to your subscriptions and cancel one of them!
     guard let text = n.userInfo?["text"] as? String else { return }
     currentTerm()?.termView.paste(text)
   }
+
+  private func _setupBackButton() {
+    let btn = UIButton(type: .system)
+    btn.setImage(UIImage(systemName: "chevron.left"), for: .normal)
+    btn.tintColor = .white
+    btn.backgroundColor = UIColor.black.withAlphaComponent(0.35)
+    btn.layer.cornerRadius = 18
+    btn.frame = CGRect(x: 12, y: 50, width: 36, height: 36)
+    btn.autoresizingMask = [.flexibleRightMargin, .flexibleBottomMargin]
+    btn.addTarget(self, action: #selector(_onBackTap), for: .touchUpInside)
+    btn.isHidden = true
+    view.addSubview(btn)
+    _backBtn = btn
+  }
+
+  @objc private func _onBackTap() {
+    onAllSessionsClosed?()
+  }
+
+  override func viewDidAppear(_ animated: Bool) {
+    super.viewDidAppear(animated)
+    _backBtn?.isHidden = onAllSessionsClosed == nil
+    if let btn = _backBtn { view.bringSubviewToFront(btn) }
+
+    #if targetEnvironment(macCatalyst)
 
                    
   @objc func _UISceneDidEnterBackgroundNotification(_ n: Notification) {
