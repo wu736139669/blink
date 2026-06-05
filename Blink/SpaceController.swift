@@ -71,6 +71,18 @@ class SpaceController: UIViewController {
   var onAllSessionsClosed: (() -> Void)?
   private var _backBtn: UIButton?
 
+  func _closeAllSessions() {
+    let keys = _viewportsKeys
+    for key in keys {
+      if let ctrl: TermController = SessionRegistry.shared.sessionFromIndexWith(key: key) {
+        ctrl.terminate()
+      }
+      SessionRegistry.shared.remove(forKey: key)
+    }
+    _viewportsKeys.removeAll()
+    _currentKey = nil
+  }
+
   // Snips Input Mode tracking
   private var _isSnipsInputModeActive: Bool = false {
     didSet {
@@ -321,19 +333,55 @@ Please go to your subscriptions and cancel one of them!
     btn.frame = CGRect(x: 12, y: 50, width: 36, height: 36)
     btn.autoresizingMask = [.flexibleRightMargin, .flexibleBottomMargin]
     btn.addTarget(self, action: #selector(_onBackTap), for: .touchUpInside)
-    btn.isHidden = true
+    btn.alpha = 0
     view.addSubview(btn)
     _backBtn = btn
+
+    // Swipe from left edge to dismiss
+    let edgeGesture = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(_onEdgeSwipe(_:)))
+    edgeGesture.edges = .left
+    view.addGestureRecognizer(edgeGesture)
+
+    // Tap top area to show back button again
+    let tapTop = UITapGestureRecognizer(target: self, action: #selector(_onTopTap(_:)))
+    view.addGestureRecognizer(tapTop)
   }
 
   @objc private func _onBackTap() {
     onAllSessionsClosed?()
   }
 
+  @objc private func _onEdgeSwipe(_ g: UIScreenEdgePanGestureRecognizer) {
+    guard onAllSessionsClosed != nil else { return }
+    let translation = g.translation(in: view)
+    if g.state == .ended, translation.x > 100 {
+      onAllSessionsClosed?()
+    }
+  }
+
+  @objc private func _onTopTap(_ g: UITapGestureRecognizer) {
+    let loc = g.location(in: view)
+    if loc.y < view.safeAreaInsets.top + 60 { _showBackBtnBriefly() }
+  }
+
+  private func _showBackBtnBriefly() {
+    guard let btn = _backBtn, onAllSessionsClosed != nil else { return }
+    btn.isHidden = false
+    UIView.animate(withDuration: 0.2) { btn.alpha = 1 }
+    NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(_hideBackBtn), object: nil)
+    perform(#selector(_hideBackBtn), with: nil, afterDelay: 3)
+  }
+
+  @objc private func _hideBackBtn() {
+    guard let btn = _backBtn else { return }
+    UIView.animate(withDuration: 0.3) { btn.alpha = 0 }
+  }
+
   override func viewDidAppear(_ animated: Bool) {
     super.viewDidAppear(animated)
-    _backBtn?.isHidden = onAllSessionsClosed == nil
-    if let btn = _backBtn { view.bringSubviewToFront(btn) }
+    if onAllSessionsClosed != nil {
+      _showBackBtnBriefly()
+    }
 
     #if targetEnvironment(macCatalyst)
     guard let appBundleUrl = Bundle.main.builtInPlugInsURL else { return }
