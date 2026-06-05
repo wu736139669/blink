@@ -91,6 +91,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
   private var _ctrl = DummyVC()
   private var _lockCtrl: UIViewController? = nil
   private var _spCtrl = SpaceController()
+  private var _tabCtrl: MainTabController? = nil
   private var paywallWindow: UIWindow? = nil
 
   public func showingPaywall() -> Bool {
@@ -237,6 +238,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     self.window = window
 
     let tabController = MainTabController(spaceController: _spCtrl)
+    _tabCtrl = tabController
     window.rootViewController = tabController
     window.isHidden = false
 
@@ -327,11 +329,13 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     // 2. Set space controller back and refresh layout
 
-    let spCtrl = _spCtrl
+    let rootVC: UIViewController = _tabCtrl ?? _spCtrl
 
-    if window.rootViewController != spCtrl {
-      window.rootViewController = spCtrl
+    if window.rootViewController != rootVC {
+      window.rootViewController = rootVC
     }
+
+    let spCtrl = _spCtrl
 
     guard let term = spCtrl.currentTerm() else {
       return
