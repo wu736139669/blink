@@ -74,8 +74,9 @@ class MainTabController: UITabBarController {
 
     let nav = UINavigationController(rootViewController: spaceController)
     nav.modalPresentationStyle = .fullScreen
+    // Transparent nav bar that blends with terminal
     let appearance = UINavigationBarAppearance()
-    appearance.configureWithDefaultBackground()
+    appearance.configureWithTransparentBackground()
     nav.navigationBar.standardAppearance = appearance
     nav.navigationBar.scrollEdgeAppearance = appearance
     nav.navigationBar.tintColor = .systemBlue
@@ -174,6 +175,7 @@ private struct SettingsTabPage: View {
   @State private var autoLockOn = BKUserConfigurationManager.userSettingsValue(forKey: BKUserConfigAutoLock)
   @State private var defaultUser = BLKDefaults.defaultUserName() ?? "root"
   @State private var curFontSize = Int(TerminalStyleStore.shared.bridgedFontSize.intValue)
+  @AppStorage("blink_app_lang") private var appLang = "auto"
 
   var body: some View {
     List {
@@ -221,6 +223,12 @@ private struct SettingsTabPage: View {
       }
 
       Section(L10n.advanced) {
+        Picker(L10n.language, selection: $appLang) {
+          Text(L10n.langAuto).tag("auto")
+          Text("中文").tag("zh")
+          Text("English").tag("en")
+        }
+        .onChange(of: appLang) { v in UserDefaults.standard.set(v, forKey: "blink_app_lang") }
         Toggle(L10n.iCloudSync, isOn: $iCloudOn)
           .onChange(of: iCloudOn) { v in BKUserConfigurationManager.setUserSettingsValue(v, forKey: BKUserConfigiCloud) }
         Toggle(L10n.autoLock, isOn: $autoLockOn)
@@ -271,39 +279,46 @@ private struct FontPicker: View {
 // MARK: - Localization
 
 private enum L10n {
-  static var lang: String { Locale.current.languageCode ?? "en" }
+  static var isZh: Bool {
+    let pref = UserDefaults.standard.string(forKey: "blink_app_lang") ?? "auto"
+    if pref == "zh" { return true }
+    if pref == "en" { return false }
+    return Locale.current.languageCode?.starts(with: "zh") == true
+  }
+  static var langAuto: String { isZh ? "跟随系统" : "Auto" }
+  static var language: String { isZh ? "语言" : "Language" }
   static let tabHosts: String = { Locale.current.languageCode?.starts(with: "zh") == true ? "主机" : "Hosts" }()
   static let tabSnippets: String = { Locale.current.languageCode?.starts(with: "zh") == true ? "片段" : "Snippets" }()
   static let tabSettings: String = { Locale.current.languageCode?.starts(with: "zh") == true ? "设置" : "Settings" }()
-  static var hostsTitle: String { lang.starts(with: "zh") ? "Blink Shell" : "Blink Shell" }
-  static var noHosts: String { lang.starts(with: "zh") ? "还没有主机" : "No hosts" }
-  static var noHostsHint: String { lang.starts(with: "zh") ? "在设置中添加主机，或使用 config 命令" : "Add hosts in Settings or use config command" }
-  static var searchHosts: String { lang.starts(with: "zh") ? "搜索主机..." : "Search hosts..." }
-  static var openTerminal: String { lang.starts(with: "zh") ? "打开终端" : "Open Terminal" }
-  static var addHostsInTerminal: String { lang.starts(with: "zh") ? "也可以在终端中直接添加主机" : "You can also add hosts directly in the terminal" }
-  static var snippetsTitle: String { lang.starts(with: "zh") ? "片段" : "Snippets" }
-  static var snippetsComing: String { lang.starts(with: "zh") ? "即将推出" : "Coming soon" }
-  static var settingsTitle: String { lang.starts(with: "zh") ? "设置" : "Settings" }
-  static var subscription: String { lang.starts(with: "zh") ? "订阅" : "Subscription" }
-  static var getPro: String { lang.starts(with: "zh") ? "升级 Pro" : "Get Pro" }
-  static var appearance: String { lang.starts(with: "zh") ? "外观" : "Appearance" }
-  static var theme: String { lang.starts(with: "zh") ? "主题" : "Theme" }
-  static var font: String { lang.starts(with: "zh") ? "字体" : "Font" }
-  static var fontSize: String { lang.starts(with: "zh") ? "字号" : "Font Size" }
-  static var cursorBlink: String { lang.starts(with: "zh") ? "光标闪烁" : "Cursor Blink" }
-  static var boldAsBright: String { lang.starts(with: "zh") ? "粗体高亮" : "Bold as Bright" }
-  static var keyboardStyle: String { lang.starts(with: "zh") ? "键盘风格" : "Keyboard Style" }
-  static var connection: String { lang.starts(with: "zh") ? "连接" : "Connection" }
-  static var keys: String { lang.starts(with: "zh") ? "密钥" : "Keys" }
-  static var hosts: String { lang.starts(with: "zh") ? "主机" : "Hosts" }
-  static var defaultUser: String { lang.starts(with: "zh") ? "默认用户" : "Default User" }
-  static var advanced: String { lang.starts(with: "zh") ? "高级" : "Advanced" }
-  static var iCloudSync: String { lang.starts(with: "zh") ? "iCloud 同步" : "iCloud Sync" }
-  static var autoLock: String { lang.starts(with: "zh") ? "自动锁定" : "Auto Lock" }
-  static var about: String { lang.starts(with: "zh") ? "关于" : "About" }
-  static var version: String { lang.starts(with: "zh") ? "版本" : "Version" }
-  static var done: String { lang.starts(with: "zh") ? "完成" : "Done" }
-  static var kbLight: String { lang.starts(with: "zh") ? "浅色" : "Light" }
-  static var kbDark: String { lang.starts(with: "zh") ? "深色" : "Dark" }
-  static var kbSystem: String { lang.starts(with: "zh") ? "跟随系统" : "System" }
+  static var hostsTitle: String { isZh ? "Blink Shell" : "Blink Shell" }
+  static var noHosts: String { isZh ? "还没有主机" : "No hosts" }
+  static var noHostsHint: String { isZh ? "在设置中添加主机，或使用 config 命令" : "Add hosts in Settings or use config command" }
+  static var searchHosts: String { isZh ? "搜索主机..." : "Search hosts..." }
+  static var openTerminal: String { isZh ? "打开终端" : "Open Terminal" }
+  static var addHostsInTerminal: String { isZh ? "也可以在终端中直接添加主机" : "You can also add hosts directly in the terminal" }
+  static var snippetsTitle: String { isZh ? "片段" : "Snippets" }
+  static var snippetsComing: String { isZh ? "即将推出" : "Coming soon" }
+  static var settingsTitle: String { isZh ? "设置" : "Settings" }
+  static var subscription: String { isZh ? "订阅" : "Subscription" }
+  static var getPro: String { isZh ? "升级 Pro" : "Get Pro" }
+  static var appearance: String { isZh ? "外观" : "Appearance" }
+  static var theme: String { isZh ? "主题" : "Theme" }
+  static var font: String { isZh ? "字体" : "Font" }
+  static var fontSize: String { isZh ? "字号" : "Font Size" }
+  static var cursorBlink: String { isZh ? "光标闪烁" : "Cursor Blink" }
+  static var boldAsBright: String { isZh ? "粗体高亮" : "Bold as Bright" }
+  static var keyboardStyle: String { isZh ? "键盘风格" : "Keyboard Style" }
+  static var connection: String { isZh ? "连接" : "Connection" }
+  static var keys: String { isZh ? "密钥" : "Keys" }
+  static var hosts: String { isZh ? "主机" : "Hosts" }
+  static var defaultUser: String { isZh ? "默认用户" : "Default User" }
+  static var advanced: String { isZh ? "高级" : "Advanced" }
+  static var iCloudSync: String { isZh ? "iCloud 同步" : "iCloud Sync" }
+  static var autoLock: String { isZh ? "自动锁定" : "Auto Lock" }
+  static var about: String { isZh ? "关于" : "About" }
+  static var version: String { isZh ? "版本" : "Version" }
+  static var done: String { isZh ? "完成" : "Done" }
+  static var kbLight: String { isZh ? "浅色" : "Light" }
+  static var kbDark: String { isZh ? "深色" : "Dark" }
+  static var kbSystem: String { isZh ? "跟随系统" : "System" }
 }
