@@ -391,11 +391,11 @@ Please go to your subscriptions and cancel one of them!
     }
     let vc = UIHostingController(rootView: SessionListView(
       sessions: list, currentKey: _currentKey,
-      onSwitch: { [weak self] k in self?.moveToShell(key: k) },
+      onSwitch: { [weak self] k in self?.moveToShell(key: k.uuidString) },
       onClose: { [weak self] k in self?._closeSession(k) }
     ))
     if let sheet = vc.sheetPresentationController {
-      sheet.detents = [.medium(), .large()]
+      sheet.detents = [UISheetPresentationController.Detent.medium(), UISheetPresentationController.Detent.large()]
       sheet.prefersGrabberVisible = true
     }
     present(vc, animated: true)
@@ -403,7 +403,7 @@ Please go to your subscriptions and cancel one of them!
 
   private func _closeSession(_ key: UUID) {
     let saved = onDismiss; onDismiss = nil
-    moveToShell(key: key)
+    moveToShell(key: key.uuidString)
     _removeCurrentSpace()
     onDismiss = saved
     if _viewportsKeys.isEmpty { onDismiss?() }
