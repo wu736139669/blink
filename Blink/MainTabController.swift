@@ -101,12 +101,12 @@ private struct HostsTabPage: View {
         VStack(spacing: 20) {
           Spacer().frame(height: 20)
           Image(systemName: "server.rack").font(.system(size: 48)).foregroundColor(.secondary.opacity(0.4))
-          Text("No hosts yet").font(.title2.weight(.semibold))
-          Text("Add hosts in Settings or use the config command.").font(.subheadline).foregroundColor(.secondary).multilineTextAlignment(.center)
+          Text(L10n.noHosts).font(.title2.weight(.semibold))
+          Text(L10n.noHostsHint).font(.subheadline).foregroundColor(.secondary).multilineTextAlignment(.center)
           Button { onOpenTerminal?() } label: {
-            Label("Open Terminal", systemImage: "terminal").frame(maxWidth: 220)
+            Label(L10n.openTerminal, systemImage: "terminal").frame(maxWidth: 220)
           }.buttonStyle(.borderedProminent).controlSize(.large)
-          Text("You can also add hosts directly in the terminal").font(.caption).foregroundColor(.secondary)
+          Text(L10n.addHostsInTerminal).font(.caption).foregroundColor(.secondary)
         }.frame(maxWidth: .infinity).padding(.vertical, 20)
       } else {
         ForEach(filtered, id: \.host) { host in
@@ -128,8 +128,8 @@ private struct HostsTabPage: View {
       }
     }
     .listStyle(.insetGrouped)
-    .navigationTitle("Blink Shell")
-    .searchable(text: $search, prompt: "Search hosts")
+    .navigationTitle(L10n.hostsTitle)
+    .searchable(text: $search, prompt: L10n.searchHosts)
     .toolbar {
       ToolbarItem(placement: .navigationBarTrailing) {
         Button { onOpenTerminal?() } label: {
@@ -154,10 +154,10 @@ private struct SnippetsTabPage: View {
     List {
       VStack(spacing: 16) {
         Image(systemName: "doc.text").font(.system(size: 48)).foregroundColor(.secondary.opacity(0.4))
-        Text("Snippets").font(.title2.weight(.semibold))
-        Text("Coming soon").font(.subheadline).foregroundColor(.secondary)
+        Text(L10n.snippetsTitle).font(.title2.weight(.semibold))
+        Text(L10n.snippetsComing).font(.subheadline).foregroundColor(.secondary)
       }.frame(maxWidth: .infinity).padding(.vertical, 40)
-    }.listStyle(.insetGrouped).navigationTitle("Snippets")
+    }.listStyle(.insetGrouped).navigationTitle(L10n.snippetsTitle)
   }
 }
 
@@ -165,7 +165,15 @@ private struct SnippetsTabPage: View {
 
 private struct SettingsTabPage: View {
   @StateObject private var entitlements = EntitlementsManager.shared
-  @State private var hostsCount = 0
+  @State private var hostsCount = BKHosts.all()?.count ?? 0
+  @State private var keysCount = BKPubKey.all().count
+  @State private var cursorBlink = true
+  @State private var boldAsBright = false
+  @State private var kbStyle = BLKDefaults.keyboardStyle()
+  @State private var iCloudOn = BKUserConfigurationManager.userSettingsValue(forKey: BKUserConfigiCloud)
+  @State private var autoLockOn = BKUserConfigurationManager.userSettingsValue(forKey: BKUserConfigAutoLock)
+  @State private var defaultUser = BLKDefaults.defaultUserName() ?? "root"
+  @State private var curFontSize = Int(TerminalStyleStore.shared.bridgedFontSize.intValue)
 
   var body: some View {
     List {
@@ -173,24 +181,64 @@ private struct SettingsTabPage: View {
         HStack {
           Label(entitlements.currentPlanName(), systemImage: "star.fill").foregroundColor(.accentColor)
           Spacer()
-          if !entitlements.hasActiveSubscriptions() { Button("Get Pro"){}.buttonStyle(.borderedProminent).controlSize(.small) }
+          if !entitlements.hasActiveSubscriptions() {
+            Button(L10n.getPro){}.buttonStyle(.borderedProminent).controlSize(.small)
+          }
+        }
+      } header: { Text(L10n.subscription) }
+
+      Section(L10n.appearance) {
+        NavigationLink { ThemePicker() } label: { LabeledContent(L10n.theme, value: BLKDefaults.selectedThemeName() ?? "Default") }
+        NavigationLink { FontPicker() } label: { LabeledContent(L10n.font, value: BLKDefaults.selectedFontName() ?? "SF Mono") }
+        HStack {
+          Text(L10n.fontSize)
+          Spacer()
+          Stepper("\(curFontSize)pt", value: $curFontSize, in: 8...24)
+            .onChange(of: curFontSize) { v in BLKDefaults.setFontSize(NSNumber(value: v)) }
+        }
+        Toggle(L10n.cursorBlink, isOn: $cursorBlink)
+          .onChange(of: cursorBlink) { v in BLKDefaults.setCursorBlink(v) }
+        Toggle(L10n.boldAsBright, isOn: $boldAsBright)
+          .onChange(of: boldAsBright) { v in BLKDefaults.setBoldAsBright(v) }
+        Picker(L10n.keyboardStyle, selection: $kbStyle) {
+          Text(L10n.kbLight).tag(BKKeyboardStyle.light)
+          Text(L10n.kbDark).tag(BKKeyboardStyle.dark)
+          Text(L10n.kbSystem).tag(BKKeyboardStyle.system)
+        }
+        .onChange(of: kbStyle) { v in BLKDefaults.setKeyboardStyle(v) }
+      }
+
+      Section(L10n.connection) {
+        NavigationLink { KeyListView() } label: { LabeledContent(L10n.keys, value: "\(keysCount)") }
+        LabeledContent(L10n.hosts, value: "\(hostsCount)")
+        HStack {
+          Text(L10n.defaultUser)
+          Spacer()
+          TextField("root", text: $defaultUser)
+            .multilineTextAlignment(.trailing).foregroundColor(.secondary)
+            .onChange(of: defaultUser) { v in BLKDefaults.setDefaultUserName(v) }
         }
       }
-      Section("Appearance") {
-        NavigationLink { ThemePicker() } label: { LabeledContent("Theme", value: BLKDefaults.selectedThemeName() ?? "Default") }
-        NavigationLink { FontPicker() } label: { LabeledContent("Font", value: BLKDefaults.selectedFontName() ?? "SF Mono") }
+
+      Section(L10n.advanced) {
+        Toggle(L10n.iCloudSync, isOn: $iCloudOn)
+          .onChange(of: iCloudOn) { v in BKUserConfigurationManager.setUserSettingsValue(v, forKey: BKUserConfigiCloud) }
+        Toggle(L10n.autoLock, isOn: $autoLockOn)
+          .onChange(of: autoLockOn) { v in BKUserConfigurationManager.setUserSettingsValue(v, forKey: BKUserConfigAutoLock) }
       }
-      Section("Connection") {
-        NavigationLink { KeyListView() } label: { LabeledContent("Keys", value: "\(BKPubKey.all().count)") }
-        LabeledContent("Hosts", value: "\(hostsCount)")
-      }
-      Section("About") {
-        LabeledContent("Version", value: UIApplication.blinkShortVersion() ?? "")
+
+      Section(L10n.about) {
+        LabeledContent(L10n.version, value: UIApplication.blinkShortVersion() ?? "")
       }
     }
     .listStyle(.insetGrouped)
-    .navigationTitle("Settings")
-    .onAppear { hostsCount = BKHosts.all()?.count ?? 0 }
+    .navigationTitle(L10n.settingsTitle)
+    .onAppear { _refresh() }
+  }
+
+  private func _refresh() {
+    hostsCount = BKHosts.all()?.count ?? 0
+    keysCount = BKPubKey.all().count
   }
 }
 
