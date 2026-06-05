@@ -62,14 +62,11 @@ class MainTabController: UITabBarController {
 
   private func _openTerminal(command: String = "") {
     spaceController._closeAllSessions()
-
-    spaceController.onAllSessionsClosed = { [weak self] in
-      self?.spaceController.dismiss(animated: true)
-    }
-
-    // Create one shell (with or without initial command)
     spaceController.runShellSessionIntent(command: command)
 
+    spaceController.onAllSessionsClosed = { [weak self] in
+      self?.dismiss(animated: true)
+    }
     spaceController.modalPresentationStyle = .fullScreen
     present(spaceController, animated: true)
   }

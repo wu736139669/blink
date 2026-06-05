@@ -358,14 +358,16 @@ Please go to your subscriptions and cancel one of them!
   }
 
   @objc private func _onBackTap() {
-    onAllSessionsClosed?()
+    guard let cb = onAllSessionsClosed else { return }
+    onAllSessionsClosed = nil
+    dismiss(animated: true, completion: cb)
   }
 
   @objc private func _onEdgeSwipe(_ g: UIScreenEdgePanGestureRecognizer) {
-    guard onAllSessionsClosed != nil else { return }
     let translation = g.translation(in: view)
-    if g.state == .ended, translation.x > 100 {
-      onAllSessionsClosed?()
+    if g.state == .ended, translation.x > 100, let cb = onAllSessionsClosed {
+      onAllSessionsClosed = nil
+      dismiss(animated: true, completion: cb)
     }
   }
 
