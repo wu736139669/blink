@@ -69,7 +69,9 @@ class SpaceController: UIViewController {
   private var _blinkMenu: BlinkMenu? = nil
   private var _bottomTapAreaView = UIView()
   var onAllSessionsClosed: (() -> Void)?
+  var onMinimize: (() -> Void)?
   private var _closeBtn: UIButton?
+  private var _minimizeBtn: UIButton?
 
   func _closeAllSessions() {
     let saved = onAllSessionsClosed
@@ -285,14 +287,23 @@ class SpaceController: UIViewController {
 //    addChild(_faceCam.controller)
     DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) { self.alertSubscriptionGroupViolation() }
 
-    // Close button for modal mode
-    let btn = UIButton(type: .system)
-    btn.setImage(UIImage(systemName: "xmark.circle.fill"), for: .normal)
-    btn.tintColor = UIColor.gray.withAlphaComponent(0.6)
-    btn.addTarget(self, action: #selector(_onCloseTap), for: .touchUpInside)
-    btn.isHidden = true
-    view.addSubview(btn)
-    _closeBtn = btn
+    // Close button — terminates sessions and dismisses
+    let closeBtn = UIButton(type: .system)
+    closeBtn.setImage(UIImage(systemName: "xmark.circle.fill"), for: .normal)
+    closeBtn.tintColor = UIColor.red.withAlphaComponent(0.5)
+    closeBtn.addTarget(self, action: #selector(_onCloseTap), for: .touchUpInside)
+    closeBtn.isHidden = true
+    view.addSubview(closeBtn)
+    _closeBtn = closeBtn
+
+    // Minimize button — keeps sessions alive, dismisses
+    let minBtn = UIButton(type: .system)
+    minBtn.setImage(UIImage(systemName: "minus.circle.fill"), for: .normal)
+    minBtn.tintColor = UIColor.gray.withAlphaComponent(0.5)
+    minBtn.addTarget(self, action: #selector(_onMinimizeTap), for: .touchUpInside)
+    minBtn.isHidden = true
+    view.addSubview(minBtn)
+    _minimizeBtn = minBtn
   }
   
   func alertSubscriptionGroupViolation() {
@@ -348,12 +359,15 @@ Please go to your subscriptions and cancel one of them!
   override func viewDidAppear(_ animated: Bool) {
     super.viewDidAppear(animated)
 
-    // Position close button below safe area when in modal mode
-    if let btn = _closeBtn, onAllSessionsClosed != nil {
+    // Position close + minimize buttons below safe area
+    if let close = _closeBtn, let min = _minimizeBtn, onAllSessionsClosed != nil {
       let top = view.safeAreaInsets.top + 4
-      btn.frame = CGRect(x: view.bounds.width - 44, y: top, width: 36, height: 36)
-      btn.isHidden = false
-      view.bringSubviewToFront(btn)
+      close.frame = CGRect(x: view.bounds.width - 44, y: top, width: 36, height: 36)
+      min.frame = CGRect(x: view.bounds.width - 86, y: top, width: 36, height: 36)
+      close.isHidden = false
+      min.isHidden = false
+      view.bringSubviewToFront(close)
+      view.bringSubviewToFront(min)
     }
 
     #if targetEnvironment(macCatalyst)
@@ -368,7 +382,14 @@ Please go to your subscriptions and cancel one of them!
   }
 
   @objc private func _onCloseTap() {
+    // Terminate all sessions, then dismiss
+    _closeAllSessions()
     onAllSessionsClosed?()
+  }
+
+  @objc private func _onMinimizeTap() {
+    // Keep sessions alive, just dismiss
+    onMinimize?()
   }
 
   @objc func _UISceneDidEnterBackgroundNotification(_ n: Notification) {

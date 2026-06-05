@@ -4,6 +4,9 @@ import SwiftUI
 class MainTabController: UITabBarController {
 
   let spaceController: SpaceController
+  private func _hasActiveSessions() -> Bool {
+    spaceController._hasActiveSessions()
+  }
 
   init(spaceController: SpaceController) {
     self.spaceController = spaceController
@@ -21,7 +24,8 @@ class MainTabController: UITabBarController {
     // Tab 0: Hosts (default home)
     let hostsVC = UIHostingController(rootView: HostsTabPage(
       onConnect: { [weak self] host in self?._connect(host) },
-      onOpenTerminal: { [weak self] in self?._openTerminal() }
+      onOpenTerminal: { [weak self] in self?._openTerminal() },
+      hasActiveSessions: { [weak self] in self?._hasActiveSessions() ?? false }
     ))
     let hostsNav = UINavigationController(rootViewController: hostsVC)
     hostsNav.navigationBar.prefersLargeTitles = true
@@ -63,8 +67,7 @@ class MainTabController: UITabBarController {
   }
 
   private func _openTerminal(command: String = "") {
-    // Only create a new shell if there are no existing sessions (first open)
-    // Otherwise, resume whatever was left from last time
+    // Resume existing sessions or create new
     if !spaceController._hasActiveSessions() && command.isEmpty {
       spaceController.ensureShell()
     } else if !command.isEmpty {
@@ -72,7 +75,9 @@ class MainTabController: UITabBarController {
     }
 
     spaceController.onAllSessionsClosed = { [weak self] in
-      // Just dismiss — don't kill sessions, they persist in background
+      self?.dismiss(animated: true)
+    }
+    spaceController.onMinimize = { [weak self] in
       self?.dismiss(animated: true)
     }
     spaceController.modalPresentationStyle = .fullScreen
@@ -85,6 +90,7 @@ class MainTabController: UITabBarController {
 private struct HostsTabPage: View {
   var onConnect: ((BKHosts) -> Void)?
   var onOpenTerminal: (() -> Void)?
+  var hasActiveSessions: (() -> Bool)?
   @State private var hosts: [BKHosts] = []
   @State private var search = ""
   @State private var onlineStatus: [String: Bool] = [:]
@@ -132,7 +138,15 @@ private struct HostsTabPage: View {
       ToolbarItem(placement: .navigationBarTrailing) {
         HStack(spacing: 12) {
           Button { showAddHost = true } label: { Image(systemName: "plus") }
-          Button { onOpenTerminal?() } label: { Image(systemName: "terminal") }
+          Button { onOpenTerminal?() } label: {
+            ZStack(alignment: .topTrailing) {
+              Image(systemName: "terminal")
+              if hasActiveSessions?() == true {
+                Circle().fill(Color.green).frame(width: 8, height: 8)
+                  .offset(x: 6, y: -2)
+              }
+            }
+          }
         }
       }
     }
