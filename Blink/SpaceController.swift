@@ -397,12 +397,6 @@ Please go to your subscriptions and cancel one of them!
     _hintLabel = label
 
     UIView.animate(withDuration: 0.3) { label.alpha = 1 }
-    DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
-      UIView.animate(withDuration: 0.5) { label.alpha = 0 } completion: { _ in
-        label.removeFromSuperview()
-        if self._hintLabel === label { self._hintLabel = nil }
-      }
-    }
   }
 
   private func _showBackBtnBriefly() {
