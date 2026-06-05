@@ -22,6 +22,7 @@ class MainTabController: UITabBarController {
     let sessionsVC = UIHostingController(rootView: SessionsTabPage(
       sessions: { [weak self] in self?.spaceController._sessionList() ?? [] },
       onOpenSession: { [weak self] key in self?._openSession(key) },
+      onDeleteSession: { [weak self] key in self?._deleteSession(key) },
       onNewSession: { [weak self] in self?._showNewSessionSheet() }
     ))
     let sessionsNav = UINavigationController(rootViewController: sessionsVC)
@@ -84,6 +85,10 @@ class MainTabController: UITabBarController {
     spaceController.moveToShell(key: key.uuidString)
   }
 
+  private func _deleteSession(_ key: UUID) {
+    spaceController._closeSession(key)
+  }
+
   private func _hasActiveSessions() -> Bool { spaceController._hasActiveSessions() }
 
   private func _connect(_ host: BKHosts) {
@@ -96,10 +101,11 @@ class MainTabController: UITabBarController {
       if !command.isEmpty { spaceController.runShellSessionIntent(command: command) }
       return
     }
-    if !spaceController._hasActiveSessions() && command.isEmpty {
-      spaceController.ensureShell()
-    } else if !command.isEmpty {
+    spaceController._closeAllSessions()
+    if !command.isEmpty {
       spaceController.runShellSessionIntent(command: command)
+    } else {
+      spaceController.ensureShell()
     }
     spaceController.onDismiss = { [weak self] in self?.dismiss(animated: true) }
     spaceController.modalPresentationStyle = .fullScreen
@@ -112,6 +118,7 @@ class MainTabController: UITabBarController {
 private struct SessionsTabPage: View {
   var sessions: () -> [(key: UUID, title: String)]
   var onOpenSession: (UUID) -> Void
+  var onDeleteSession: (UUID) -> Void
   var onNewSession: () -> Void
   @State private var list: [(key: UUID, title: String)] = []
 
@@ -141,6 +148,11 @@ private struct SessionsTabPage: View {
                 }
                 Spacer()
                 Image(systemName: "chevron.right").font(.caption).foregroundColor(.secondary)
+              }
+            }
+            .contextMenu {
+              Button(role: .destructive) { onDeleteSession(item.key) } label: {
+                Label(L10n.disconnect, systemImage: "xmark.circle")
               }
             }
           }
@@ -458,6 +470,7 @@ private enum L10n {
   static var hostname: String { isZh ? "地址" : "Hostname" }
   static var port: String { isZh ? "端口" : "Port" }
   static var user: String { isZh ? "用户" : "User" }
+  static var disconnect: String { isZh ? "断开会话" : "Disconnect" }
   static var moshPort: String { isZh ? "Mosh 端口" : "Mosh Port" }
   static var kbLight: String { isZh ? "浅色" : "Light" }
   static var kbDark: String { isZh ? "深色" : "Dark" }

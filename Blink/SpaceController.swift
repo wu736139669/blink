@@ -104,6 +104,14 @@ class SpaceController: UIViewController {
     }
   }
 
+  func _closeSession(_ key: UUID) {
+    let saved = onDismiss; onDismiss = nil
+    moveToShell(key: key.uuidString)
+    _removeCurrentSpace()
+    onDismiss = saved
+    if _viewportsKeys.isEmpty { onDismiss?() }
+  }
+
   // Snips Input Mode tracking
   private var _isSnipsInputModeActive: Bool = false {
     didSet {
