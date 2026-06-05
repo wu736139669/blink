@@ -20,7 +20,8 @@ class MainTabController: UITabBarController {
   private func _setup() {
     // Tab 0: Hosts (default home)
     let hostsVC = UIHostingController(rootView: HostsTabPage(
-      onConnect: { [weak self] host in self?._connect(host) }
+      onConnect: { [weak self] host in self?._connect(host) },
+      onOpenTerminal: { [weak self] in self?._openTerminal() }
     ))
     let hostsNav = UINavigationController(rootViewController: hostsVC)
     hostsNav.navigationBar.prefersLargeTitles = true
@@ -56,15 +57,18 @@ class MainTabController: UITabBarController {
 
   private func _connect(_ host: BKHosts) {
     guard let alias = host.host else { return }
+    _openTerminal(command: "ssh \(alias)")
+  }
 
+  private func _openTerminal(command: String = "") {
     spaceController.onAllSessionsClosed = { [weak self] in
       self?.spaceController.dismiss(animated: true)
     }
 
-    // Give terminal a fresh shell with the ssh command
-    spaceController.runShellSessionIntent(command: "ssh \(alias)")
+    if !command.isEmpty {
+      spaceController.runShellSessionIntent(command: command)
+    }
 
-    // Present terminal fullscreen
     spaceController.modalPresentationStyle = .fullScreen
     present(spaceController, animated: true)
   }
@@ -74,17 +78,23 @@ class MainTabController: UITabBarController {
 
 private struct HostsTabPage: View {
   var onConnect: ((BKHosts) -> Void)?
+  var onOpenTerminal: (() -> Void)?
   @State private var hosts: [BKHosts] = []
   @State private var search = ""
 
   var body: some View {
     List {
       if hosts.isEmpty {
-        VStack(spacing: 16) {
+        VStack(spacing: 20) {
+          Spacer().frame(height: 20)
           Image(systemName: "server.rack").font(.system(size: 48)).foregroundColor(.secondary.opacity(0.4))
-          Text("No hosts").font(.title2.weight(.semibold))
-          Text("Add hosts in Settings or use config command").font(.subheadline).foregroundColor(.secondary)
-        }.frame(maxWidth: .infinity).padding(.vertical, 40)
+          Text("No hosts yet").font(.title2.weight(.semibold))
+          Text("Add hosts in Settings or use the config command.").font(.subheadline).foregroundColor(.secondary).multilineTextAlignment(.center)
+          Button { onOpenTerminal?() } label: {
+            Label("Open Terminal", systemImage: "terminal").frame(maxWidth: 220)
+          }.buttonStyle(.borderedProminent).controlSize(.large)
+          Text("You can also add hosts directly in the terminal").font(.caption).foregroundColor(.secondary)
+        }.frame(maxWidth: .infinity).padding(.vertical, 20)
       } else {
         ForEach(filtered, id: \.host) { host in
           Button { onConnect?(host) } label: {
@@ -107,6 +117,13 @@ private struct HostsTabPage: View {
     .listStyle(.insetGrouped)
     .navigationTitle("Blink Shell")
     .searchable(text: $search, prompt: "Search hosts")
+    .toolbar {
+      ToolbarItem(placement: .navigationBarTrailing) {
+        Button { onOpenTerminal?() } label: {
+          Image(systemName: "terminal")
+        }
+      }
+    }
     .onAppear { hosts = (BKHosts.all() as? [BKHosts]) ?? [] }
   }
 
