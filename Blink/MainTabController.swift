@@ -61,19 +61,14 @@ class MainTabController: UITabBarController {
   }
 
   private func _openTerminal(command: String = "") {
-    // Kill any old sessions so we start fresh each time
     spaceController._closeAllSessions()
 
     spaceController.onAllSessionsClosed = { [weak self] in
       self?.spaceController.dismiss(animated: true)
     }
 
-    if !command.isEmpty {
-      // Small delay so the new shell is ready before pasting the command
-      DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-        self.spaceController.runShellSessionIntent(command: command)
-      }
-    }
+    // Create one shell (with or without initial command)
+    spaceController.runShellSessionIntent(command: command)
 
     spaceController.modalPresentationStyle = .fullScreen
     present(spaceController, animated: true)

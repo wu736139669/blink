@@ -83,6 +83,12 @@ class SpaceController: UIViewController {
     _currentKey = nil
   }
 
+  func ensureShell() {
+    if _viewportsKeys.isEmpty {
+      _newShellAction(animated: false)
+    }
+  }
+
   // Snips Input Mode tracking
   private var _isSnipsInputModeActive: Bool = false {
     didSet {
