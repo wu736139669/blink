@@ -201,6 +201,7 @@ private struct SnippetsTabPage: View {
 // MARK: - Settings Tab
 
 private struct SettingsTabPage: View {
+  @EnvironmentObject var nav: Nav
   @StateObject private var entitlements = EntitlementsManager.shared
   @State private var hostsCount = BKHosts.all()?.count ?? 0
   @State private var keysCount = BKPubKey.all().count
@@ -247,8 +248,18 @@ private struct SettingsTabPage: View {
       }
 
       Section(L10n.connection) {
-        NavigationLink { KeyListView() } label: { LabeledContent(L10n.keys, value: "\(keysCount)") }
-        NavigationLink { HostListView() } label: { LabeledContent(L10n.hosts, value: "\(hostsCount)") }
+        Button {
+          let vc = UIHostingController(rootView: KeyListView().environmentObject(nav))
+          nav.navController.pushViewController(vc, animated: true)
+        } label: {
+          LabeledContent(L10n.keys, value: "\(keysCount)")
+        }
+        Button {
+          let vc = UIHostingController(rootView: HostListView().environmentObject(nav))
+          nav.navController.pushViewController(vc, animated: true)
+        } label: {
+          LabeledContent(L10n.hosts, value: "\(hostsCount)")
+        }
         HStack {
           Text(L10n.defaultUser)
           Spacer()
