@@ -66,7 +66,8 @@
       || [marketingName hasPrefix:@"iPhone 13"]
       || [marketingName hasPrefix:@"iPhone 14"]
       || [marketingName hasPrefix:@"iPhone 15"]
-      || [marketingName hasPrefix:@"iPhone 16"];
+      || [marketingName hasPrefix:@"iPhone 16"]
+      || [marketingName hasPrefix:@"iPhone 17"];
 
     _hasDynamicIsland = [marketingName hasPrefix:@"iPhone 14"]
       || [marketingName hasPrefix:@"iPhone 15"]

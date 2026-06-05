@@ -44,7 +44,8 @@ import Foundation
   }
 
   static func perform(steps: [MigrationStep]) {
-    let migratorFileURL = URL(fileURLWithPath: BlinkPaths.groupContainerPath()).appendingPathComponent(".migrator")
+    guard let groupPath = BlinkPaths.groupContainerPath(), !groupPath.isEmpty else { return }
+    let migratorFileURL = URL(fileURLWithPath: groupPath).appendingPathComponent(".migrator")
 
     let currentVersionString = try? String(contentsOf: migratorFileURL, encoding: .utf8)
     var currentVersion = Int(currentVersionString ?? "0") ?? 0
