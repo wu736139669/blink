@@ -153,6 +153,19 @@ protocol SuspendableSession: class {
     _resume(forKey: session.meta.key)
     session.meta.isSuspended = false
   }
+
+  func archivedPayload(forKey key: UUID) -> (any TermSessionPayload)? {
+    guard
+      let data = _fsRead(forKey: key),
+      let unarchiver = try? NSKeyedUnarchiver(forReadingFrom: data)
+    else {
+      return nil
+    }
+
+    let payload = decodePayload(from: unarchiver)
+    unarchiver.finishDecoding()
+    return payload
+  }
   
   
   private func _resume(forKey key: UUID) {

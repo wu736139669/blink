@@ -38,6 +38,7 @@
 @property (nonatomic, weak) UIView *managedView;
 @property (nonatomic, weak) UIKeyboardLayoutGuide *keyboardGuide;
 @property (nonatomic, assign) BKLayoutMode currentLayoutMode;
+@property (nonatomic, assign) UIEdgeInsets additionalInsets;
 @property (nonatomic, assign) BOOL isLayoutLocked;
 @property (nonatomic, assign) CGRect lockedFrame;
 
@@ -61,6 +62,7 @@
     manager.managedView = view;
     manager.keyboardGuide = keyboardGuide;
     manager.currentLayoutMode = mode;
+    manager.additionalInsets = UIEdgeInsetsZero;
     manager.isLayoutLocked = NO;
     
     [manager setupConstraints];
@@ -123,6 +125,11 @@
     [self updateConstraintsForCurrentState];
 }
 
+- (void)updateAdditionalInsets:(UIEdgeInsets)insets {
+    self.additionalInsets = insets;
+    [self updateConstraintsForCurrentState];
+}
+
 - (void)setLayoutLocked:(BOOL)locked withFrame:(CGRect)frame {
     self.isLayoutLocked = locked;
     self.lockedFrame = frame;
@@ -143,6 +150,10 @@
     }
     
     UIEdgeInsets insets = [self calculateInsetsForLayoutMode:self.currentLayoutMode];
+    insets.top += self.additionalInsets.top;
+    insets.left += self.additionalInsets.left;
+    insets.right += self.additionalInsets.right;
+    insets.bottom += self.additionalInsets.bottom;
     
     self.topConstraint.constant = insets.top;
     self.leadingConstraint.constant = insets.left;

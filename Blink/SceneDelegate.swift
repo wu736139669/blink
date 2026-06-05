@@ -197,6 +197,9 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     conditions.prefersToActivateForTargetContentIdentifierPredicate = NSPredicate(format: "SELF == 'blink://open-scene/\(scene.session.persistentIdentifier)'")
 
     _spCtrl.sceneRole = session.role
+    if session.role != .windowExternalDisplayNonInteractive {
+      _spCtrl.managedExternally = true
+    }
     _spCtrl.restoreWith(stateRestorationActivity: session.stateRestorationActivity)
 
     if session.role == .windowExternalDisplayNonInteractive,

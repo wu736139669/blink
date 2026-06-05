@@ -135,6 +135,22 @@ struct winsize __winSizeFromJSON(NSDictionary *json) {
   return _webView.frame;
 }
 
+- (UIEdgeInsets)additionalInsets {
+  return _currentAdditionalInsets;
+}
+
+- (void)setAdditionalInsets:(UIEdgeInsets)additionalInsets {
+  if (UIEdgeInsetsEqualToEdgeInsets(_currentAdditionalInsets, additionalInsets)) {
+    return;
+  }
+
+  _currentAdditionalInsets = additionalInsets;
+  if (self.constraintManager) {
+    [self.constraintManager updateAdditionalInsets:additionalInsets];
+  }
+  [self setNeedsLayout];
+}
+
 - (BOOL)canBecomeFirstResponder {
   return NO;
 }
@@ -205,6 +221,7 @@ struct winsize __winSizeFromJSON(NSDictionary *json) {
   self.constraintManager = [LayoutConstraintManager managerForView:_webView
                                                         layoutMode:layoutMode 
                                                     keyboardGuide:self.keyboardLayoutGuide];
+  [self.constraintManager updateAdditionalInsets:_currentAdditionalInsets];
   
   // Setup browser view constraints to match web view
   if (_browserView) {

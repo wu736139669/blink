@@ -84,6 +84,29 @@ class MCPSessionPayload : TermSessionPayload {
     self._initialParams = params
   }
 
+  var initialCommand: String? {
+    _initialParams.initialCommand
+  }
+
+  var managedRestoreTitle: String? {
+    let command = _initialParams.initialCommand?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    if !command.isEmpty {
+      return command
+    }
+
+    guard _initialParams.childSessionType == "mosh" || _initialParams.childSessionType == "mosh1" else {
+      return nil
+    }
+
+    if let moshParams = _initialParams.childSessionParams as? MoshParams,
+       let ip = moshParams.ip,
+       !ip.isEmpty {
+      return ip
+    }
+
+    return _initialParams.childSessionType
+  }
+
   func start(in device: TermDevice, sessionKey: String) {
     // Inject snapshot into params before the session reads them, then clear.
     if let snapshot = _snapshot {

@@ -62,18 +62,86 @@ class SpaceController: UIViewController {
   private var _hud: MBProgressHUD? = nil
   
   private var _overlay = UIView()
+  private var _sessionBarHost: UIHostingController<TerminalSessionBarView>? = nil
   private var _spaceControllerAnimating: Bool = false
   var stuckKeyCode: KeyCode? = nil
   
   private var _snippetsVC: SnippetsViewController? = nil
   private var _blinkMenu: BlinkMenu? = nil
   private var _bottomTapAreaView = UIView()
-  var onDismiss: (() -> Void)?
+  var onDismiss: (() -> Void)? {
+    didSet {
+      if isViewLoaded {
+        view.setNeedsLayout()
+      }
+      _updateDismissButton()
+    }
+  }
+  var managedExternally = false
   private var _dismissBtn: UIButton?
+  private var _sessionTimes: [UUID: Date] = [:]
+  private var _sessionNames: [UUID: String] = [:]
+  private let _terminalChromeTopInset: CGFloat = 48
+
+  static let sessionsChangedNotification = NSNotification.Name("BlinkSessionsChanged")
+
+  func _notifySessionsChanged() {
+    NotificationCenter.default.post(name: SpaceController.sessionsChangedNotification, object: nil)
+  }
+
+  func _sessionList() -> [(key: UUID, title: String, time: Date)] {
+    _viewportsKeys.compactMap { key in
+      let title: String
+      if let _: TermController = SessionRegistry.shared.sessionFromIndexWith(key: key) {
+        title = _sessionNames[key] ?? _restoredManagedSessionTitle(for: key) ?? _defaultTitle(key)
+      } else if let restoredTitle = _restoredManagedSessionTitle(for: key) {
+        title = restoredTitle
+      } else {
+        return nil
+      }
+      let time = _sessionTimes[key] ?? Date()
+      return (key, title, time)
+    }
+  }
+
+  private func _defaultTitle(_ key: UUID) -> String {
+    guard let ctrl: TermController = SessionRegistry.shared.sessionFromIndexWith(key: key) else { return "blink" }
+    return ctrl.title?.isEmpty == false ? ctrl.title! : "blink"
+  }
+
+  private func _restoredManagedSessionTitle(for key: UUID) -> String? {
+    guard
+      let payload = SessionRegistry.shared.archivedPayload(forKey: key) as? MCPSessionPayload,
+      let title = payload.managedRestoreTitle
+    else {
+      return nil
+    }
+
+    return title.hasPrefix("ssh ") || title.hasPrefix("mosh ") ? _parseSessionName(title) : title
+  }
+
+  func _setSessionName(_ key: UUID, _ name: String) {
+    _sessionNames[key] = name
+  }
+
+  private func _parseSessionName(_ cmd: String) -> String {
+    // Extract host alias from "ssh alias" or "mosh -P 6000 -p 60001 user@host"
+    let parts = cmd.split(separator: " ")
+    // Skip the command name and flags
+    var hostPart: String?
+    for p in parts {
+      let s = String(p)
+      if s.hasPrefix("-") { continue } // skip flags
+      if s == "ssh" || s == "mosh" { continue } // skip command name
+      hostPart = s; break
+    }
+    guard let hp = hostPart else { return cmd }
+    // Strip user@ prefix
+    if let at = hp.firstIndex(of: "@") { return String(hp[hp.index(after: at)...]) }
+    return hp
+  }
 
   func _closeAllSessions() {
-    let saved = onDismiss
-    onDismiss = nil
     let keys = _viewportsKeys
     for key in keys {
       if let ctrl: TermController = SessionRegistry.shared.sessionFromIndexWith(key: key) {
@@ -84,11 +152,14 @@ class SpaceController: UIViewController {
     }
     _viewportsKeys.removeAll()
     _currentKey = nil
-    onDismiss = saved
+    _sessionTimes.removeAll()
+    _sessionNames.removeAll()
+    _notifySessionsChanged()
+    _refreshSessionBar()
   }
 
   func ensureShell() {
-    if _viewportsKeys.isEmpty {
+    if _viewportsKeys.isEmpty && !managedExternally {
       _newShellAction(animated: false)
     }
   }
@@ -97,19 +168,8 @@ class SpaceController: UIViewController {
     !_viewportsKeys.isEmpty
   }
 
-  func _sessionList() -> [(key: UUID, title: String)] {
-    _viewportsKeys.compactMap { key in
-      guard let ctrl: TermController = SessionRegistry.shared.sessionFromIndexWith(key: key) else { return nil }
-      return (key, ctrl.title ?? "blink")
-    }
-  }
-
   func _closeSession(_ key: UUID) {
-    let saved = onDismiss; onDismiss = nil
-    moveToShell(key: key.uuidString)
-    _removeCurrentSpace()
-    onDismiss = saved
-    if _viewportsKeys.isEmpty { onDismiss?() }
+    _closeShell(key: key)
   }
 
   // Snips Input Mode tracking
@@ -167,7 +227,7 @@ class SpaceController: UIViewController {
   var safeFrame: CGRect {
     _overlay.frame
   }
-  
+
   public override func viewDidLayoutSubviews() {
     super.viewDidLayoutSubviews()
     
@@ -206,6 +266,10 @@ class SpaceController: UIViewController {
     _bottomTapAreaView.frame = CGRect(x: windowBounds.width * 0.5 - 250, y: windowBounds.height - height, width: 250 * 2, height: height)
 //    _bottomTapAreaView.backgroundColor = UIColor.red
     self.view.bringSubviewToFront(_bottomTapAreaView);
+    if let sessionBarView = _sessionBarHost?.view {
+      self.view.bringSubviewToFront(sessionBarView)
+    }
+    _updateDismissButton()
     
   }
   
@@ -229,6 +293,60 @@ class SpaceController: UIViewController {
       _overlay.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
       _overlay.bottomAnchor.constraint(equalTo: keyboardGuide.topAnchor)
     ])
+  }
+
+  private func setupSessionBar() {
+    let host = UIHostingController(rootView: _makeSessionBarView())
+    host.view.translatesAutoresizingMaskIntoConstraints = false
+    host.view.backgroundColor = .clear
+    host.view.isHidden = true
+    addChild(host)
+    view.addSubview(host.view)
+    NSLayoutConstraint.activate([
+      host.view.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 6),
+      host.view.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 10),
+      host.view.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -56),
+      host.view.heightAnchor.constraint(equalToConstant: 44)
+    ])
+    host.didMove(toParent: self)
+    _sessionBarHost = host
+    _refreshSessionBar()
+  }
+
+  private func _makeSessionBarView() -> TerminalSessionBarView {
+    let currentKey = _currentKey
+    let items = _sessionList().map {
+      TerminalSessionBarItem(key: $0.key, title: $0.title, isCurrent: $0.key == currentKey)
+    }
+    return TerminalSessionBarView(
+      items: items,
+      onSelect: { [weak self] key in
+        self?._moveToShell(key: key)
+      },
+      onClose: { [weak self] key in
+        self?._closeShell(key: key)
+      }
+    )
+  }
+
+  private func _refreshSessionBar() {
+    guard let host = _sessionBarHost else {
+      return
+    }
+    let visible = _viewportsKeys.count > 1
+    host.rootView = _makeSessionBarView()
+    host.view.isHidden = !visible
+    _updateTerminalChromeInsets()
+    if isViewLoaded {
+      view.setNeedsLayout()
+    }
+  }
+
+  private func _updateTerminalChromeInsets() {
+    let insets = UIEdgeInsets(top: _terminalChromeTopInset, left: 0, bottom: 0, right: 0)
+    forEachActive { term in
+      term.termView.additionalInsets = insets
+    }
   }
   
   deinit {
@@ -272,12 +390,13 @@ class SpaceController: UIViewController {
     
     _overlay.isUserInteractionEnabled = false
     view.addSubview(_overlay)
+    setupSessionBar()
 
     _registerForNotifications()
     
     setupOverlayConstraints()
     
-    if _viewportsKeys.isEmpty {
+    if _viewportsKeys.isEmpty && !managedExternally {
       _newShellAction(animated: false)
     } else if let key = _currentKey {
       let term: TermController = SessionRegistry.shared[key]
@@ -363,13 +482,7 @@ Please go to your subscriptions and cancel one of them!
   override func viewDidAppear(_ animated: Bool) {
     super.viewDidAppear(animated)
 
-    // Position dismiss button
-    if let btn = _dismissBtn, onDismiss != nil {
-      let top = view.safeAreaInsets.top + 4
-      btn.frame = CGRect(x: view.bounds.width - 44, y: top, width: 36, height: 36)
-      btn.isHidden = false
-      view.bringSubviewToFront(btn)
-    }
+    _updateDismissButton()
 
     #if targetEnvironment(macCatalyst)
     guard let appBundleUrl = Bundle.main.builtInPlugInsURL else { return }
@@ -384,6 +497,19 @@ Please go to your subscriptions and cancel one of them!
 
   @objc private func _onDismissTap() {
     onDismiss?()
+  }
+
+  private func _updateDismissButton() {
+    guard isViewLoaded, let btn = _dismissBtn else {
+      return
+    }
+
+    let top = view.safeAreaInsets.top + 4
+    btn.frame = CGRect(x: view.bounds.width - 44, y: top, width: 36, height: 36)
+    btn.isHidden = onDismiss == nil
+    if onDismiss != nil {
+      view.bringSubviewToFront(btn)
+    }
   }
 
   @objc func _UISceneDidEnterBackgroundNotification(_ n: Notification) {
@@ -481,7 +607,14 @@ Please go to your subscriptions and cancel one of them!
     SessionRegistry.shared.track(session: term)
     
     _currentKey = term.meta.key
-    
+    _sessionTimes[term.meta.key] = Date()
+    // Derive session name from initial command
+    if let mcp = sessionPayload as? MCPSessionPayload, let cmd = mcp.initialCommand, !cmd.isEmpty {
+      _sessionNames[term.meta.key] = _parseSessionName(cmd)
+    }
+    _notifySessionsChanged()
+    _refreshSessionBar()
+
     _viewportsController.setViewControllers([term], direction: .forward, animated: animated) { (didComplete) in
       self._displayHUD()
       self._attachInputToCurrentTerm()
@@ -492,6 +625,28 @@ Please go to your subscriptions and cancel one of them!
   func _closeCurrentSpace() {
     currentTerm()?.terminate()
     _removeCurrentSpace()
+  }
+
+  private func _closeShell(key: UUID) {
+    if key == _currentKey {
+      _closeCurrentSpace()
+      return
+    }
+
+    guard let idx = _viewportsKeys.firstIndex(of: key) else {
+      return
+    }
+
+    if let ctrl: TermController = SessionRegistry.shared.sessionFromIndexWith(key: key) {
+      ctrl.delegate = nil
+      ctrl.terminate()
+    }
+    SessionRegistry.shared.remove(forKey: key)
+    _viewportsKeys.remove(at: idx)
+    _sessionTimes.removeValue(forKey: key)
+    _sessionNames.removeValue(forKey: key)
+    _notifySessionsChanged()
+    _refreshSessionBar()
   }
   
   private func _removeCurrentSpace(attachInput: Bool = true) {
@@ -504,9 +659,13 @@ Please go to your subscriptions and cancel one of them!
     currentTerm()?.delegate = nil
     SessionRegistry.shared.remove(forKey: currentKey)
     _viewportsKeys.remove(at: idx)
+    _sessionTimes.removeValue(forKey: currentKey)
+    _sessionNames.removeValue(forKey: currentKey)
+    _notifySessionsChanged()
     if _viewportsKeys.isEmpty {
+      _refreshSessionBar()
       if let cb = onDismiss { cb() }
-      else { _newShellAction(animated: false) }
+      else if !managedExternally { _newShellAction(animated: false) }
       return
     }
 
@@ -523,6 +682,7 @@ Please go to your subscriptions and cancel one of them!
     term.bgColor = view.backgroundColor ?? .black
     
     self._currentKey = term.meta.key
+    _refreshSessionBar()
     
     _spaceControllerAnimating = true
     _viewportsController.setViewControllers([term], direction: direction, animated: true) { (didComplete) in
@@ -612,6 +772,20 @@ Please go to your subscriptions and cancel one of them!
 // MARK: UIStateRestorable
 extension SpaceController: UIStateRestorable {
   func restore(withState state: UIState) {
+    if managedExternally {
+      let keys = state.keys.filter { _restoredManagedSessionTitle(for: $0) != nil }
+      let droppedKeys = Set(state.keys).subtracting(keys)
+      droppedKeys.forEach { SessionRegistry.shared.remove(forKey: $0) }
+      _viewportsKeys = keys
+      if let currentKey = state.currentKey, keys.contains(currentKey) {
+        _currentKey = currentKey
+      } else {
+        _currentKey = keys.first
+      }
+      _notifySessionsChanged()
+      return
+    }
+
     _viewportsKeys = state.keys
     _currentKey = state.currentKey
     if let bgColor = UIColor(codableColor: state.bgColor) {
@@ -1226,6 +1400,7 @@ extension SpaceController {
     _viewportsController.setViewControllers([term], direction: direction, animated: animated) { (didComplete) in
       term.resumeIfNeeded()
       self._currentKey = term.meta.key
+      self._refreshSessionBar()
       self._displayHUD()
       self._attachInputToCurrentTerm()
       self._spaceControllerAnimating = false
@@ -1325,6 +1500,64 @@ extension SpaceController: SnippetContext {
     return self.currentDevice
   }
 
+}
+
+private struct TerminalSessionBarItem: Identifiable {
+  let key: UUID
+  let title: String
+  let isCurrent: Bool
+
+  var id: UUID { key }
+}
+
+private struct TerminalSessionBarView: View {
+  let items: [TerminalSessionBarItem]
+  let onSelect: (UUID) -> Void
+  let onClose: (UUID) -> Void
+
+  var body: some View {
+    if items.count > 1 {
+      ScrollView(.horizontal, showsIndicators: false) {
+        HStack(spacing: 8) {
+          ForEach(items) { item in
+            Button {
+              onSelect(item.key)
+            } label: {
+              HStack(spacing: 6) {
+                Circle()
+                  .fill(item.isCurrent ? Color.green : Color.secondary.opacity(0.55))
+                  .frame(width: 7, height: 7)
+                Text(item.title)
+                  .font(.system(size: 13, weight: item.isCurrent ? .semibold : .medium, design: .monospaced))
+                  .lineLimit(1)
+              }
+              .foregroundColor(item.isCurrent ? .primary : .secondary)
+              .padding(.horizontal, 10)
+              .frame(height: 32)
+              .background(
+                item.isCurrent ? Color.accentColor.opacity(0.16) : Color.secondary.opacity(0.10),
+                in: Capsule()
+              )
+            }
+            .buttonStyle(PlainButtonStyle())
+            .contextMenu {
+              Button(role: .destructive) {
+                onClose(item.key)
+              } label: {
+                Label("Close Session", systemImage: "xmark.circle")
+              }
+            }
+          }
+        }
+      }
+      .padding(.horizontal, 8)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .background(.regularMaterial, in: Capsule())
+      .shadow(color: Color.black.opacity(0.18), radius: 14, x: 0, y: 6)
+    } else {
+      EmptyView()
+    }
+  }
 }
 
 // MARK: SceneIntent handlers

@@ -1,5 +1,6 @@
 import UIKit
 import SwiftUI
+import Combine
 
 class MainTabController: UITabBarController {
 
@@ -63,11 +64,14 @@ class MainTabController: UITabBarController {
   private func _showNewSessionSheet() {
     let hosts = (BKHosts.all() as? [BKHosts]) ?? []
     let sheet = UIHostingController(rootView: NewSessionSheet(hosts: hosts, onConnect: { [weak self] host in
-      self?.dismiss(animated: true)
-      self?._connect(host)
+      self?.dismiss(animated: true) {
+        self?._connect(host)
+      }
     }, onManual: { [weak self] cmd in
-      self?.dismiss(animated: true)
-      self?._openTerminal(command: cmd)
+      let command = cmd.trimmingCharacters(in: .whitespacesAndNewlines)
+      self?.dismiss(animated: true) {
+        self?._openTerminal(command: command)
+      }
     }))
     if let s = sheet.sheetPresentationController {
       s.detents = [UISheetPresentationController.Detent.medium(), UISheetPresentationController.Detent.large()]
@@ -96,32 +100,39 @@ class MainTabController: UITabBarController {
     _openTerminal(command: "ssh \(alias)")
   }
 
+  private var _isOpeningTerminal = false
+
   private func _openTerminal(command: String = "") {
+    let normalizedCommand = command.trimmingCharacters(in: .whitespacesAndNewlines)
     if spaceController.presentingViewController != nil {
-      if !command.isEmpty { spaceController.runShellSessionIntent(command: command) }
+      if !normalizedCommand.isEmpty { spaceController.runShellSessionIntent(command: normalizedCommand) }
       return
     }
-    // Only create new shell if no existing sessions (preserves restored sessions)
-    if spaceController._sessionList().isEmpty {
-      spaceController.ensureShell()
+    if _isOpeningTerminal {
+      return
     }
-    if !command.isEmpty {
-      spaceController.runShellSessionIntent(command: command)
+    if !normalizedCommand.isEmpty {
+      spaceController.runShellSessionIntent(command: normalizedCommand)
+    } else if !spaceController._hasActiveSessions() {
+      return
     }
+    _isOpeningTerminal = true
     spaceController.onDismiss = { [weak self] in self?.dismiss(animated: true) }
     spaceController.modalPresentationStyle = .fullScreen
-    present(spaceController, animated: true)
+    present(spaceController, animated: true) { [weak self] in
+      self?._isOpeningTerminal = false
+    }
   }
 }
 
 // MARK: - Sessions Tab (Home)
 
 private struct SessionsTabPage: View {
-  var sessions: () -> [(key: UUID, title: String)]
+  var sessions: () -> [(key: UUID, title: String, time: Date)]
   var onOpenSession: (UUID) -> Void
   var onDeleteSession: (UUID) -> Void
   var onNewSession: () -> Void
-  @State private var list: [(key: UUID, title: String)] = []
+  @State private var list: [(key: UUID, title: String, time: Date)] = []
 
   var body: some View {
     List {
@@ -145,7 +156,7 @@ private struct SessionsTabPage: View {
                 }
                 VStack(alignment: .leading, spacing: 2) {
                   Text(item.title).font(.body.weight(.medium)).foregroundColor(.primary)
-                  Text(L10n.sessionActive).font(.caption).foregroundColor(.green)
+                  Text(L10n.created + _timeStr(item.time)).font(.caption).foregroundColor(.secondary)
                 }
                 Spacer()
                 Image(systemName: "chevron.right").font(.caption).foregroundColor(.secondary)
@@ -168,6 +179,14 @@ private struct SessionsTabPage: View {
       }
     }
     .onAppear { list = sessions() }
+    .onReceive(NotificationCenter.default.publisher(for: SpaceController.sessionsChangedNotification)) { _ in
+      list = sessions()
+    }
+  }
+
+  private func _timeStr(_ d: Date) -> String {
+    let f = RelativeDateTimeFormatter(); f.unitsStyle = .abbreviated
+    return f.localizedString(for: d, relativeTo: Date())
   }
 }
 
@@ -428,7 +447,7 @@ private enum L10n {
   static var sessionsTitle: String { isZh ? "会话" : "Sessions" }
   static var noSessions: String { isZh ? "暂无会话" : "No sessions" }
   static var noSessionsHint: String { isZh ? "点击 + 新建连接" : "Tap + to connect" }
-  static var sessionActive: String { isZh ? "运行中" : "Active" }
+  static var created: String { isZh ? "创建于 " : "Created " }
   static var newConnection: String { isZh ? "新建连接" : "New Connection" }
   static var savedHosts: String { isZh ? "已保存的主机" : "Saved Hosts" }
   static var manualInput: String { isZh ? "手动输入" : "Manual Input" }
