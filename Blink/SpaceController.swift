@@ -70,6 +70,7 @@ class SpaceController: UIViewController {
   private var _bottomTapAreaView = UIView()
   var onAllSessionsClosed: (() -> Void)?
   private var _backBtn: UIButton?
+  private var _hintLabel: UILabel?
 
   func _closeAllSessions() {
     let saved = onAllSessionsClosed
@@ -376,6 +377,34 @@ Please go to your subscriptions and cancel one of them!
     if loc.y < view.safeAreaInsets.top + 60 { _showBackBtnBriefly() }
   }
 
+  private func _showHint(_ text: String) {
+    let label = UILabel()
+    label.text = text
+    label.font = .systemFont(ofSize: 12, weight: .medium)
+    label.textColor = UIColor.white.withAlphaComponent(0.8)
+    label.backgroundColor = UIColor.black.withAlphaComponent(0.4)
+    label.layer.cornerRadius = 10
+    label.clipsToBounds = true
+    label.textAlignment = .center
+    label.sizeToFit()
+    let w = label.bounds.width + 24
+    let h = label.bounds.height + 12
+    label.frame = CGRect(x: (view.bounds.width - w) / 2, y: view.safeAreaInsets.top + 56, width: w, height: h)
+    label.autoresizingMask = [.flexibleLeftMargin, .flexibleRightMargin, .flexibleBottomMargin]
+    label.alpha = 0
+    view.addSubview(label)
+    _hintLabel?.removeFromSuperview()
+    _hintLabel = label
+
+    UIView.animate(withDuration: 0.3) { label.alpha = 1 }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+      UIView.animate(withDuration: 0.5) { label.alpha = 0 } completion: { _ in
+        label.removeFromSuperview()
+        if self._hintLabel === label { self._hintLabel = nil }
+      }
+    }
+  }
+
   private func _showBackBtnBriefly() {
     guard let btn = _backBtn, onAllSessionsClosed != nil else { return }
     btn.isHidden = false
@@ -393,6 +422,10 @@ Please go to your subscriptions and cancel one of them!
     super.viewDidAppear(animated)
     if onAllSessionsClosed != nil {
       _showBackBtnBriefly()
+      if !UserDefaults.standard.bool(forKey: "blink_terminal_hint_shown") {
+        _showHint("← Swipe from left edge to go back. Tap top to show menu.")
+        UserDefaults.standard.set(true, forKey: "blink_terminal_hint_shown")
+      }
     }
 
     #if targetEnvironment(macCatalyst)
