@@ -74,12 +74,6 @@ class MainTabController: UITabBarController {
 
     let nav = UINavigationController(rootViewController: spaceController)
     nav.modalPresentationStyle = .fullScreen
-    // Transparent nav bar that blends with terminal
-    let appearance = UINavigationBarAppearance()
-    appearance.configureWithTransparentBackground()
-    nav.navigationBar.standardAppearance = appearance
-    nav.navigationBar.scrollEdgeAppearance = appearance
-    nav.navigationBar.tintColor = .systemBlue
     present(nav, animated: true)
   }
 
