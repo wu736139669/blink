@@ -72,15 +72,19 @@ class SpaceController: UIViewController {
   private var _backBtn: UIButton?
 
   func _closeAllSessions() {
+    let saved = onAllSessionsClosed
+    onAllSessionsClosed = nil
     let keys = _viewportsKeys
     for key in keys {
       if let ctrl: TermController = SessionRegistry.shared.sessionFromIndexWith(key: key) {
+        ctrl.delegate = nil
         ctrl.terminate()
       }
       SessionRegistry.shared.remove(forKey: key)
     }
     _viewportsKeys.removeAll()
     _currentKey = nil
+    onAllSessionsClosed = saved
   }
 
   func ensureShell() {
