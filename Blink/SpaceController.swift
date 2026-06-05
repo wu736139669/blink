@@ -1344,8 +1344,12 @@ extension SpaceController: SnippetContext {
 // MARK: SceneIntent handlers
 extension SpaceController {
   @objc func runShellSessionIntent(command: String = "") {
-    DispatchQueue.main.sync {
+    if Thread.isMainThread {
       self._newShellAction(command: command)
+    } else {
+      DispatchQueue.main.sync {
+        self._newShellAction(command: command)
+      }
     }
   }
 
