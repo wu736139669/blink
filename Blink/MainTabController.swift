@@ -18,10 +18,10 @@ class MainTabController: UITabBarController {
   }
 
   private func _setup() {
-    // Tab 0: Sessions (home — shows active connections)
+    // Tab 0: Sessions (home — shows active connections list)
     let sessionsVC = UIHostingController(rootView: SessionsTabPage(
-      hasActiveSessions: { [weak self] in self?._hasActiveSessions() ?? false },
-      onOpenTerminal: { [weak self] in self?._openTerminal() },
+      sessions: { [weak self] in self?.spaceController._sessionList() ?? [] },
+      onOpenSession: { [weak self] key in self?._openSession(key) },
       onNewSession: { [weak self] in self?._showNewSessionSheet() }
     ))
     let sessionsNav = UINavigationController(rootViewController: sessionsVC)
@@ -75,6 +75,15 @@ class MainTabController: UITabBarController {
     present(sheet, animated: true)
   }
 
+  private func _openSession(_ key: UUID) {
+    if spaceController.presentingViewController == nil {
+      spaceController.onDismiss = { [weak self] in self?.dismiss(animated: true) }
+      spaceController.modalPresentationStyle = .fullScreen
+      present(spaceController, animated: true)
+    }
+    spaceController.moveToShell(key: key.uuidString)
+  }
+
   private func _hasActiveSessions() -> Bool { spaceController._hasActiveSessions() }
 
   private func _connect(_ host: BKHosts) {
@@ -101,35 +110,51 @@ class MainTabController: UITabBarController {
 // MARK: - Sessions Tab (Home)
 
 private struct SessionsTabPage: View {
-  var hasActiveSessions: () -> Bool
-  var onOpenTerminal: () -> Void
+  var sessions: () -> [(key: UUID, title: String)]
+  var onOpenSession: (UUID) -> Void
   var onNewSession: () -> Void
+  @State private var list: [(key: UUID, title: String)] = []
 
   var body: some View {
     List {
-      if hasActiveSessions() {
-        Section(L10n.activeSessions) {
-          Button { onOpenTerminal() } label: {
-            HStack {
-              Image(systemName: "terminal.fill").foregroundColor(.green)
-              Text(L10n.tapToResume).foregroundColor(.primary)
-              Spacer()
-              Circle().fill(Color.green).frame(width: 8, height: 8)
+      if list.isEmpty {
+        VStack(spacing: 16) {
+          Image(systemName: "terminal").font(.system(size: 48)).foregroundColor(.secondary.opacity(0.4))
+          Text(L10n.noSessions).font(.title2.weight(.semibold))
+          Text(L10n.noSessionsHint).font(.subheadline).foregroundColor(.secondary)
+          Button { onNewSession() } label: {
+            Label(L10n.newConnection, systemImage: "plus").frame(maxWidth: 220)
+          }.buttonStyle(.borderedProminent).controlSize(.large)
+        }.frame(maxWidth: .infinity).padding(.vertical, 40)
+      } else {
+        Section {
+          ForEach(list, id: \.key) { item in
+            Button { onOpenSession(item.key) } label: {
+              HStack(spacing: 12) {
+                ZStack {
+                  RoundedRectangle(cornerRadius: 8).fill(Color.green.opacity(0.1)).frame(width: 40, height: 40)
+                  Image(systemName: "terminal.fill").font(.system(size: 16)).foregroundColor(.green)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                  Text(item.title).font(.body.weight(.medium)).foregroundColor(.primary)
+                  Text(L10n.sessionActive).font(.caption).foregroundColor(.green)
+                }
+                Spacer()
+                Image(systemName: "chevron.right").font(.caption).foregroundColor(.secondary)
+              }
             }
-          }
-        }
-      }
-      Section {
-        Button { onNewSession() } label: {
-          HStack {
-            Image(systemName: "plus.circle.fill").foregroundColor(.accentColor)
-            Text(L10n.newConnection).foregroundColor(.primary).fontWeight(.medium)
           }
         }
       }
     }
     .listStyle(.insetGrouped)
     .navigationTitle(L10n.sessionsTitle)
+    .toolbar {
+      ToolbarItem(placement: .navigationBarTrailing) {
+        Button { onNewSession() } label: { Image(systemName: "plus") }
+      }
+    }
+    .onAppear { list = sessions() }
   }
 }
 
@@ -388,8 +413,9 @@ private enum L10n {
     return Locale.current.languageCode?.starts(with: "zh") == true
   }
   static var sessionsTitle: String { isZh ? "会话" : "Sessions" }
-  static var activeSessions: String { isZh ? "活跃会话" : "Active Sessions" }
-  static var tapToResume: String { isZh ? "点击恢复终端会话" : "Tap to resume terminal" }
+  static var noSessions: String { isZh ? "暂无会话" : "No sessions" }
+  static var noSessionsHint: String { isZh ? "点击 + 新建连接" : "Tap + to connect" }
+  static var sessionActive: String { isZh ? "运行中" : "Active" }
   static var newConnection: String { isZh ? "新建连接" : "New Connection" }
   static var savedHosts: String { isZh ? "已保存的主机" : "Saved Hosts" }
   static var manualInput: String { isZh ? "手动输入" : "Manual Input" }

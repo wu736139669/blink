@@ -70,7 +70,6 @@ class SpaceController: UIViewController {
   private var _bottomTapAreaView = UIView()
   var onDismiss: (() -> Void)?
   private var _dismissBtn: UIButton?
-  private var _listBtn: UIButton?
 
   func _closeAllSessions() {
     let saved = onDismiss
@@ -96,6 +95,13 @@ class SpaceController: UIViewController {
 
   func _hasActiveSessions() -> Bool {
     !_viewportsKeys.isEmpty
+  }
+
+  func _sessionList() -> [(key: UUID, title: String)] {
+    _viewportsKeys.compactMap { key in
+      guard let ctrl: TermController = SessionRegistry.shared.sessionFromIndexWith(key: key) else { return nil }
+      return (key, ctrl.title ?? "blink")
+    }
   }
 
   // Snips Input Mode tracking
@@ -286,15 +292,6 @@ class SpaceController: UIViewController {
 //    addChild(_faceCam.controller)
     DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) { self.alertSubscriptionGroupViolation() }
 
-    // Session list button
-    let listBtn = UIButton(type: .system)
-    listBtn.setImage(UIImage(systemName: "list.bullet.rectangle"), for: .normal)
-    listBtn.tintColor = UIColor.gray.withAlphaComponent(0.5)
-    listBtn.addTarget(self, action: #selector(_onListTap), for: .touchUpInside)
-    listBtn.isHidden = true
-    view.addSubview(listBtn)
-    _listBtn = listBtn
-
     // Dismiss button
     let btn = UIButton(type: .system)
     btn.setImage(UIImage(systemName: "xmark.circle.fill"), for: .normal)
@@ -358,15 +355,12 @@ Please go to your subscriptions and cancel one of them!
   override func viewDidAppear(_ animated: Bool) {
     super.viewDidAppear(animated)
 
-    // Position list + dismiss buttons
-    if let list = _listBtn, let dismiss = _dismissBtn, onDismiss != nil {
+    // Position dismiss button
+    if let btn = _dismissBtn, onDismiss != nil {
       let top = view.safeAreaInsets.top + 4
-      list.frame = CGRect(x: view.bounds.width - 86, y: top, width: 36, height: 36)
-      dismiss.frame = CGRect(x: view.bounds.width - 44, y: top, width: 36, height: 36)
-      list.isHidden = false
-      dismiss.isHidden = false
-      view.bringSubviewToFront(list)
-      view.bringSubviewToFront(dismiss)
+      btn.frame = CGRect(x: view.bounds.width - 44, y: top, width: 36, height: 36)
+      btn.isHidden = false
+      view.bringSubviewToFront(btn)
     }
 
     #if targetEnvironment(macCatalyst)
@@ -382,31 +376,6 @@ Please go to your subscriptions and cancel one of them!
 
   @objc private func _onDismissTap() {
     onDismiss?()
-  }
-
-  @objc private func _onListTap() {
-    let list = _viewportsKeys.compactMap { key -> (UUID, String)? in
-      guard let ctrl: TermController = SessionRegistry.shared.sessionFromIndexWith(key: key) else { return nil }
-      return (key, ctrl.title ?? "blink")
-    }
-    let vc = UIHostingController(rootView: SessionListView(
-      sessions: list, currentKey: _currentKey,
-      onSwitch: { [weak self] k in self?.moveToShell(key: k.uuidString) },
-      onClose: { [weak self] k in self?._closeSession(k) }
-    ))
-    if let sheet = vc.sheetPresentationController {
-      sheet.detents = [UISheetPresentationController.Detent.medium(), UISheetPresentationController.Detent.large()]
-      sheet.prefersGrabberVisible = true
-    }
-    present(vc, animated: true)
-  }
-
-  private func _closeSession(_ key: UUID) {
-    let saved = onDismiss; onDismiss = nil
-    moveToShell(key: key.uuidString)
-    _removeCurrentSpace()
-    onDismiss = saved
-    if _viewportsKeys.isEmpty { onDismiss?() }
   }
 
   @objc func _UISceneDidEnterBackgroundNotification(_ n: Notification) {
@@ -1362,43 +1331,4 @@ extension SpaceController {
     }
   }
 
-}
-
-// MARK: - Session List
-
-private struct SessionListView: View {
-  let sessions: [(UUID, String)]
-  let currentKey: UUID?
-  let onSwitch: (UUID) -> Void
-  let onClose: (UUID) -> Void
-
-  var body: some View {
-    NavigationView {
-      List {
-        ForEach(sessions, id: \.0) { (key, title) in
-          HStack {
-            Button { onSwitch(key) } label: {
-              HStack {
-                Image(systemName: "terminal")
-                  .foregroundColor(key == currentKey ? .accentColor : .secondary)
-                Text(title)
-                  .foregroundColor(key == currentKey ? .primary : .secondary)
-                  .fontWeight(key == currentKey ? .semibold : .regular)
-                if key == currentKey {
-                  Text("active").font(.caption).foregroundColor(.accentColor)
-                }
-                Spacer()
-              }
-            }
-            Button { onClose(key) } label: {
-              Image(systemName: "xmark.circle.fill")
-                .foregroundColor(.secondary.opacity(0.5))
-            }
-          }
-        }
-      }
-      .navigationTitle("Sessions")
-      .navigationBarTitleDisplayMode(.inline)
-    }
-  }
 }
