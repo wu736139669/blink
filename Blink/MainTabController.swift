@@ -89,6 +89,8 @@ private struct HostsTabPage: View {
   var onOpenTerminal: (() -> Void)?
   @State private var hosts: [BKHosts] = []
   @State private var search = ""
+  @State private var onlineStatus: [String: Bool] = [:]
+  @State private var showAddHost = false
 
   var body: some View {
     List {
@@ -116,6 +118,9 @@ private struct HostsTabPage: View {
                 Text("\(host.user ?? "root")@\(host.hostName ?? ""):\(host.port ?? 22)").font(.caption).foregroundColor(.secondary)
               }
               Spacer()
+              Circle()
+                .fill((onlineStatus[host.host ?? ""] ?? false) ? Color.green : Color.gray.opacity(0.3))
+                .frame(width: 8, height: 8)
               Image(systemName: "chevron.right").font(.caption).foregroundColor(.secondary)
             }.padding(.vertical, 4)
           }
@@ -127,18 +132,53 @@ private struct HostsTabPage: View {
     .searchable(text: $search, prompt: L10n.searchHosts)
     .toolbar {
       ToolbarItem(placement: .navigationBarTrailing) {
-        Button { onOpenTerminal?() } label: {
-          Image(systemName: "terminal")
+        HStack(spacing: 12) {
+          Button { showAddHost = true } label: { Image(systemName: "plus") }
+          Button { onOpenTerminal?() } label: { Image(systemName: "terminal") }
         }
       }
     }
-    .onAppear { hosts = (BKHosts.all() as? [BKHosts]) ?? [] }
+    .sheet(isPresented: $showAddHost) {
+      AddHostSheet {
+        hosts = (BKHosts.all() as? [BKHosts]) ?? []
+        _checkOnline()
+      }
+    }
+    .onAppear {
+      hosts = (BKHosts.all() as? [BKHosts]) ?? []
+      _checkOnline()
+    }
   }
 
   private var filtered: [BKHosts] {
     let q = search.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     if q.isEmpty { return hosts }
     return hosts.filter { ($0.host?.lowercased().contains(q) ?? false) || ($0.hostName?.lowercased().contains(q) ?? false) }
+  }
+
+  private func _checkOnline() {
+    for host in hosts {
+      guard let h = host.hostName, !h.isEmpty else { continue }
+      let port = UInt16(truncating: host.port ?? 22)
+      _ping(host: h, port: port) { [self] alive in
+        DispatchQueue.main.async {
+          var s = onlineStatus; s[host.host ?? ""] = alive; onlineStatus = s
+        }
+      }
+    }
+  }
+
+  private func _ping(host: String, port: UInt16, completion: @escaping (Bool) -> Void) {
+    let conn = NWConnection(host: NWEndpoint.Host(host), port: NWEndpoint.Port(rawValue: port)!, using: .tcp)
+    conn.stateUpdateHandler = { state in
+      switch state {
+      case .ready: conn.cancel(); completion(true)
+      case .failed, .cancelled: completion(false)
+      default: break
+      }
+    }
+    conn.start(queue: .global())
+    DispatchQueue.global().asyncAfter(deadline: .now() + 2) { conn.cancel() }
   }
 }
 
@@ -315,4 +355,51 @@ private enum L10n {
   static var kbLight: String { isZh ? "浅色" : "Light" }
   static var kbDark: String { isZh ? "深色" : "Dark" }
   static var kbSystem: String { isZh ? "跟随系统" : "System" }
+  static var cancel: String { isZh ? "取消" : "Cancel" }
+  static var save: String { isZh ? "保存" : "Save" }
+  static var newHost: String { isZh ? "新主机" : "New Host" }
+  static var alias: String { isZh ? "别名" : "Alias" }
+  static var hostname: String { isZh ? "地址" : "Hostname" }
+  static var port: String { isZh ? "端口" : "Port" }
+  static var user: String { isZh ? "用户" : "User" }
+}
+
+// MARK: - Add Host Sheet
+
+private struct AddHostSheet: View {
+  var onDone: (() -> Void)?
+  @Environment(\.dismiss) private var dismiss
+  @State private var alias = ""
+  @State private var hostName = ""
+  @State private var port = "22"
+  @State private var user = "root"
+
+  var body: some View {
+    NavigationView {
+      Form {
+        Section {
+          TextField(L10n.alias, text: $alias).autocorrectionDisabled()
+          TextField(L10n.hostname, text: $hostName).autocorrectionDisabled().keyboardType(.URL)
+          TextField(L10n.port, text: $port).keyboardType(.numberPad)
+          TextField(L10n.user, text: $user).autocorrectionDisabled()
+        }
+      }
+      .navigationTitle(L10n.newHost)
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) { Button(L10n.cancel) { dismiss() } }
+        ToolbarItem(placement: .confirmationAction) { Button(L10n.save) { _save() }.disabled(alias.isEmpty || hostName.isEmpty) }
+      }
+    }
+  }
+
+  private func _save() {
+    let _ = BKHosts.saveHost(nil, withNewHost: alias, hostName: hostName, sshPort: port, user: user,
+      password: nil, hostKey: "", moshServer: "", moshPredictOverwrite: nil,
+      moshExperimentalIP: BKMoshExperimentalIPNone, moshPortRange: "", startUpCmd: "",
+      prediction: BKMoshPredictionAdaptive, proxyCmd: "", proxyJump: "",
+      sshConfigAttachment: "", fpDomainsJSON: nil, agentForwardPrompt: BKAgentForwardNo, agentForwardKeys: [])
+    onDone?()
+    dismiss()
+  }
 }
