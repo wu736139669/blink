@@ -263,6 +263,10 @@
         }
     }
     
+      if (result.left < 16) result.left = 16;
+      if (result.right < 16) result.right = 16;
+      if (result.top < 10) result.top = 10;
+
     return result;
 }
 
