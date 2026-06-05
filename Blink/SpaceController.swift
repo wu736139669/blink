@@ -70,6 +70,25 @@ class SpaceController: UIViewController {
   private var _bottomTapAreaView = UIView()
   var onAllSessionsClosed: (() -> Void)?
 
+  /// When inside a UINavigationController, add top inset so terminal content clears the nav bar
+  override var additionalSafeAreaInsets: UIEdgeInsets {
+    get {
+      if navigationController != nil {
+        return UIEdgeInsets(top: 0, left: 0, bottom: 0, right: 0)
+      }
+      return super.additionalSafeAreaInsets
+    }
+    set { super.additionalSafeAreaInsets = newValue }
+  }
+
+  override func viewSafeAreaInsetsDidChange() {
+    super.viewSafeAreaInsetsDidChange()
+    // Force terminal layout when safe area changes (e.g. inside UINavigationController)
+    forEachActive { ctrl in
+      ctrl.termView?.constraintManager?.updateLayoutMode(ctrl.termView?.currentLayoutMode() ?? .cover)
+    }
+  }
+
   func _closeAllSessions() {
     let saved = onAllSessionsClosed
     onAllSessionsClosed = nil
