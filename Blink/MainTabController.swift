@@ -34,9 +34,11 @@ class MainTabController: UITabBarController {
     snippetsNav.tabBarItem = UITabBarItem(title: nil, image: UIImage(systemName: "doc.text"), selectedImage: UIImage(systemName: "doc.text.fill"))
 
     // Tab 2: Settings
-    let settingsVC = UIHostingController(rootView: SettingsTabPage())
-    let settingsNav = UINavigationController(rootViewController: settingsVC)
+    let settingsNav = UINavigationController()
     settingsNav.navigationBar.prefersLargeTitles = true
+    let settingsRoot = NavView(navController: settingsNav) { SettingsTabPage() }
+    let settingsVC = UIHostingController(rootView: settingsRoot)
+    settingsNav.setViewControllers([settingsVC], animated: false)
     settingsNav.tabBarItem = UITabBarItem(title: nil, image: UIImage(systemName: "gearshape"), selectedImage: UIImage(systemName: "gearshape.fill"))
 
     viewControllers = [hostsNav, snippetsNav, settingsNav]
@@ -246,7 +248,7 @@ private struct SettingsTabPage: View {
 
       Section(L10n.connection) {
         NavigationLink { KeyListView() } label: { LabeledContent(L10n.keys, value: "\(keysCount)") }
-        LabeledContent(L10n.hosts, value: "\(hostsCount)")
+        NavigationLink { HostListView() } label: { LabeledContent(L10n.hosts, value: "\(hostsCount)") }
         HStack {
           Text(L10n.defaultUser)
           Spacer()
@@ -362,6 +364,7 @@ private enum L10n {
   static var hostname: String { isZh ? "地址" : "Hostname" }
   static var port: String { isZh ? "端口" : "Port" }
   static var user: String { isZh ? "用户" : "User" }
+  static var moshPort: String { isZh ? "Mosh 端口" : "Mosh Port" }
 }
 
 // MARK: - Add Host Sheet
@@ -372,6 +375,7 @@ private struct AddHostSheet: View {
   @State private var alias = ""
   @State private var hostName = ""
   @State private var port = "22"
+  @State private var moshPort = ""
   @State private var user = "root"
 
   var body: some View {
@@ -382,6 +386,7 @@ private struct AddHostSheet: View {
           TextField(L10n.hostname, text: $hostName).autocorrectionDisabled().keyboardType(.URL)
           TextField(L10n.port, text: $port).keyboardType(.numberPad)
           TextField(L10n.user, text: $user).autocorrectionDisabled()
+          TextField(L10n.moshPort, text: $moshPort).keyboardType(.numberPad)
         }
       }
       .navigationTitle(L10n.newHost)
@@ -394,9 +399,10 @@ private struct AddHostSheet: View {
   }
 
   private func _save() {
+    let moshRange = moshPort.isEmpty ? "" : moshPort
     let _ = BKHosts.saveHost(nil, withNewHost: alias, hostName: hostName, sshPort: port, user: user,
       password: nil, hostKey: "", moshServer: "", moshPredictOverwrite: nil,
-      moshExperimentalIP: BKMoshExperimentalIPNone, moshPortRange: "", startUpCmd: "",
+      moshExperimentalIP: BKMoshExperimentalIPNone, moshPortRange: moshRange, startUpCmd: "",
       prediction: BKMoshPredictionAdaptive, proxyCmd: "", proxyJump: "",
       sshConfigAttachment: "", fpDomainsJSON: nil, agentForwardPrompt: BKAgentForwardNo, agentForwardKeys: [])
     onDone?()
