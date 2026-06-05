@@ -324,6 +324,13 @@ Please go to your subscriptions and cancel one of them!
     nc.addObserver(self, selector: #selector(_UISceneWillEnterForegroundNotification(_:)),
                    name: UIScene.willEnterForegroundNotification, object: nil)
 
+    nc.addObserver(self, selector: #selector(_onSuggestionTap(_:)),
+                   name: NSNotification.Name("BlinkSuggestionTapped"), object: nil)
+  }
+
+  @objc private func _onSuggestionTap(_ n: Notification) {
+    guard let text = n.userInfo?["text"] as? String else { return }
+    currentTerm()?.termView.paste(text)
   }
                    
   @objc func _UISceneDidEnterBackgroundNotification(_ n: Notification) {

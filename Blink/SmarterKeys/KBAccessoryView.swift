@@ -30,11 +30,16 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 import UIKit
+import SwiftUI
 
 class KBAccessoryView: UIInputView {
   private let _kbView: KBView
   private var _glassEffectView: UIVisualEffectView?
-  
+  private var _suggestionBar: UIView?
+  var onSuggestionTapped: ((String) -> Void)?
+  var onDismissKeyboard: (() -> Void)?
+  var suggestionModel: SuggestionModel? { didSet { _updateSuggestionBar() } }
+
   init(kbView: KBView) {
     _kbView = kbView
     super.init(frame: .zero, inputViewStyle: .keyboard)
@@ -42,37 +47,62 @@ class KBAccessoryView: UIInputView {
     allowsSelfSizing = true
 
     self.frame.size.height = _kbView.intrinsicContentSize.height
-    
+
     if #available(iOS 26.0, *) {
       _setupGlassMaterialEffect()
     } else {
-      // Earlier iOS versions: Add kbView directly to UIInputView
       addSubview(_kbView)
     }
 
     _kbView.translatesAutoresizingMaskIntoConstraints = false
     let margin: CGFloat = 0.0
-    
+
     if #available(iOS 26.0, *) {
       guard let glassEffectView = _glassEffectView else { return }
       NSLayoutConstraint.activate([
         _kbView.leadingAnchor.constraint(equalTo: glassEffectView.contentView.leadingAnchor, constant: margin),
         _kbView.trailingAnchor.constraint(equalTo: glassEffectView.contentView.trailingAnchor, constant: -margin),
-        //_kbView.topAnchor.constraint(equalTo: glassEffectView.contentView.topAnchor),
         _kbView.bottomAnchor.constraint(equalTo: glassEffectView.contentView.bottomAnchor)
       ])
     } else {
       NSLayoutConstraint.activate([
         _kbView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: margin),
         _kbView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -margin),
-        //_kbView.topAnchor.constraint(equalTo: topAnchor),
         _kbView.bottomAnchor.constraint(equalTo: bottomAnchor)
       ])
     }
   }
-  
+
   required init?(coder: NSCoder) {
     return nil
+  }
+
+  private func _updateSuggestionBar() {
+    _suggestionBar?.removeFromSuperview()
+    guard let model = suggestionModel else { return }
+    let bar = SuggestionBarView(
+      model: model,
+      onSelect: { [weak self] t in self?.onSuggestionTapped?(t) },
+      onDismissKeyboard: { [weak self] in self?.onDismissKeyboard?() }
+    )
+    let host = UIHostingController(rootView: bar)
+    host.view.backgroundColor = .clear
+    host.view.translatesAutoresizingMaskIntoConstraints = false
+    let container = _glassEffectView?.contentView ?? self
+    container.insertSubview(host.view, at: 0)
+    _suggestionBar = host.view
+    NSLayoutConstraint.activate([
+      host.view.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+      host.view.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+      host.view.topAnchor.constraint(equalTo: container.topAnchor),
+      host.view.heightAnchor.constraint(equalToConstant: 30),
+    ])
+    invalidateIntrinsicContentSize()
+  }
+
+  override var intrinsicContentSize: CGSize {
+    let kh = _kbView.intrinsicContentSize.height
+    return _suggestionBar != nil ? CGSize(width: -1, height: kh + 30) : CGSize(width: -1, height: kh)
   }
   
   @available(iOS 26.0, *)

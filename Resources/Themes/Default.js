@@ -1,28 +1,27 @@
-// hterm stock ANSI 16 palette + default foreground/background.
+// Blink Light — warm, gentle default theme
 var theme = {
   color: [
-    '#000000',
-    '#CC0000',
-    '#4E9A06',
-    '#C4A000',
-    '#3465A4',
-    '#75507B',
-    '#06989A',
-    '#D3D7CF',
-    '#555753',
-    '#EF2929',
-    '#00BA13',
-    '#FCE94F',
-    '#729FCF',
-    '#F200CB',
-    '#00B5BD',
-    '#EEEEEC',
+    '#1C1C1E',
+    '#C73A3A',
+    '#3A7D3A',
+    '#B8860B',
+    '#3B82F6',
+    '#7B4FBF',
+    '#0E8C8C',
+    '#5C5C60',
+    '#8E8E93',
+    '#E04A4A',
+    '#4CAF50',
+    '#D4A017',
+    '#60A5FA',
+    '#A78BFA',
+    '#22B8B8',
+    '#E5E2DC',
   ],
-  foreground: 'rgb(240, 240, 240)',
-  background: 'rgb(16, 16, 16)',
+  foreground: '#1C1C1E',
+  background: '#FAF9F6',
 };
 
 term_applySexyTheme(theme);
-
-term_set('cursor-color', 'rgba(63, 222, 233, 0.5)');
+term_set('cursor-color', 'rgba(59, 130, 246, 0.5)');
 term_set('cursor-blink', true);

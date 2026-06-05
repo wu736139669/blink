@@ -223,7 +223,7 @@ NSString *const BKAppearanceChanged = @"BKAppearanceChanged";
     if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad) {
       [defaults setFontSize:[NSNumber numberWithInt:18]];
     } else {
-      [defaults setFontSize:[NSNumber numberWithInt:10]];
+      [defaults setFontSize:[NSNumber numberWithInt:13]];
     }
     #endif
   }

@@ -192,7 +192,10 @@
             return [self calculateInsetsForLayoutMode:[LayoutConstraintManager deviceDefaultLayoutMode]];
             
         case BKLayoutModeCover:
-            // No insets - full screen
+            result.top = 8;
+            result.bottom = 8;
+            result.left = 12;
+            result.right = 12;
             break;
             
         case BKLayoutModeSafeFit:

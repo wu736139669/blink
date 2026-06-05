@@ -36,6 +36,17 @@
 
 __attribute__ ((visibility("default")))
 int config_main(int argc, char *argv[]) {
+  if (argc == 2) {
+    NSString *section = @(argv[1]);
+    if ([@[@"hosts", @"keys", @"theme", @"style"] containsObject:section]) {
+      dispatch_async(dispatch_get_main_queue(), ^{
+        [[UIApplication sharedApplication]
+         sendAction:NSSelectorFromString(@"showConfigAction:") to:nil from:nil forEvent:nil];
+      });
+      return 0;
+    }
+  }
+
   if (argc == 1) {
     dispatch_async(dispatch_get_main_queue(), ^{
       [[UIApplication sharedApplication]

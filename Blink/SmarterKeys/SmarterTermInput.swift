@@ -201,9 +201,17 @@ import Combine
     inputAssistantItem.leadingBarButtonGroups = []
     inputAssistantItem.trailingBarButtonGroups = []
 
-    if let _ = _inputAccessoryView as? KBAccessoryView {
+    if let existing = _inputAccessoryView as? KBAccessoryView {
+      existing.suggestionModel?.refresh()
     } else {
-      _inputAccessoryView = KBAccessoryView(kbView: kbView)
+      let acc = KBAccessoryView(kbView: kbView)
+      let model = SuggestionModel()
+      acc.suggestionModel = model
+      acc.onSuggestionTapped = { text in
+        NotificationCenter.default.post(name: NSNotification.Name("BlinkSuggestionTapped"), object: nil, userInfo: ["text": text])
+      }
+      acc.onDismissKeyboard = { [weak self] in self?.resignFirstResponder() }
+      _inputAccessoryView = acc
     }
   }
 
