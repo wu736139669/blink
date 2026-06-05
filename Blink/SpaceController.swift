@@ -69,8 +69,6 @@ class SpaceController: UIViewController {
   private var _blinkMenu: BlinkMenu? = nil
   private var _bottomTapAreaView = UIView()
   var onAllSessionsClosed: (() -> Void)?
-  private var _backBtn: UIButton?
-  private var _hintLabel: UILabel?
 
   func _closeAllSessions() {
     let saved = onAllSessionsClosed
@@ -255,8 +253,6 @@ class SpaceController: UIViewController {
     _overlay.isUserInteractionEnabled = false
     view.addSubview(_overlay)
 
-    _setupBackButton()
-
     _registerForNotifications()
     
     setupOverlayConstraints()
@@ -335,92 +331,10 @@ Please go to your subscriptions and cancel one of them!
     currentTerm()?.termView.paste(text)
   }
 
-  private func _setupBackButton() {
-    let btn = UIButton(type: .system)
-    btn.setImage(UIImage(systemName: "chevron.left"), for: .normal)
-    btn.tintColor = .white
-    btn.backgroundColor = UIColor.black.withAlphaComponent(0.35)
-    btn.layer.cornerRadius = 18
-    btn.frame = CGRect(x: 12, y: 50, width: 36, height: 36)
-    btn.autoresizingMask = [.flexibleRightMargin, .flexibleBottomMargin]
-    btn.addTarget(self, action: #selector(_onBackTap), for: .touchUpInside)
-    btn.alpha = 0
-    view.addSubview(btn)
-    _backBtn = btn
-
-    // Swipe from left edge to dismiss
-    let edgeGesture = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(_onEdgeSwipe(_:)))
-    edgeGesture.edges = .left
-    view.addGestureRecognizer(edgeGesture)
-
-    // Tap top area to show back button again
-    let tapTop = UITapGestureRecognizer(target: self, action: #selector(_onTopTap(_:)))
-    view.addGestureRecognizer(tapTop)
-  }
-
-  @objc private func _onBackTap() {
-    guard let cb = onAllSessionsClosed else { return }
-    onAllSessionsClosed = nil
-    dismiss(animated: true, completion: cb)
-  }
-
-  @objc private func _onEdgeSwipe(_ g: UIScreenEdgePanGestureRecognizer) {
-    let translation = g.translation(in: view)
-    if g.state == .ended, translation.x > 100, let cb = onAllSessionsClosed {
-      onAllSessionsClosed = nil
-      dismiss(animated: true, completion: cb)
-    }
-  }
-
-  @objc private func _onTopTap(_ g: UITapGestureRecognizer) {
-    let loc = g.location(in: view)
-    if loc.y < view.safeAreaInsets.top + 60 { _showBackBtnBriefly() }
-  }
-
-  private func _showHint(_ text: String) {
-    let label = UILabel()
-    label.text = text
-    label.font = .systemFont(ofSize: 12, weight: .medium)
-    label.textColor = UIColor.white.withAlphaComponent(0.8)
-    label.backgroundColor = UIColor.black.withAlphaComponent(0.4)
-    label.layer.cornerRadius = 10
-    label.clipsToBounds = true
-    label.textAlignment = .center
-    label.sizeToFit()
-    let w = label.bounds.width + 24
-    let h = label.bounds.height + 12
-    label.frame = CGRect(x: (view.bounds.width - w) / 2, y: view.safeAreaInsets.top + 56, width: w, height: h)
-    label.autoresizingMask = [.flexibleLeftMargin, .flexibleRightMargin, .flexibleBottomMargin]
-    label.alpha = 0
-    view.addSubview(label)
-    _hintLabel?.removeFromSuperview()
-    _hintLabel = label
-
-    UIView.animate(withDuration: 0.3) { label.alpha = 1 }
-  }
-
-  private func _showBackBtnBriefly() {
-    guard let btn = _backBtn, onAllSessionsClosed != nil else { return }
-    btn.isHidden = false
-    UIView.animate(withDuration: 0.2) { btn.alpha = 1 }
-    NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(_hideBackBtn), object: nil)
-    perform(#selector(_hideBackBtn), with: nil, afterDelay: 3)
-  }
-
-  @objc private func _hideBackBtn() {
-    guard let btn = _backBtn else { return }
-    UIView.animate(withDuration: 0.3) { btn.alpha = 0 }
   }
 
   override func viewDidAppear(_ animated: Bool) {
     super.viewDidAppear(animated)
-    if onAllSessionsClosed != nil {
-      _showBackBtnBriefly()
-      if !UserDefaults.standard.bool(forKey: "blink_terminal_hint_shown") {
-        _showHint("← Swipe from left edge to go back. Tap top to show menu.")
-        UserDefaults.standard.set(true, forKey: "blink_terminal_hint_shown")
-      }
-    }
 
     #if targetEnvironment(macCatalyst)
     guard let appBundleUrl = Bundle.main.builtInPlugInsURL else { return }

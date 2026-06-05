@@ -64,11 +64,26 @@ class MainTabController: UITabBarController {
     spaceController._closeAllSessions()
     spaceController.runShellSessionIntent(command: command)
 
-    spaceController.onAllSessionsClosed = { [weak self] in
-      self?.dismiss(animated: true)
-    }
-    spaceController.modalPresentationStyle = .fullScreen
-    present(spaceController, animated: true)
+    // Add close button to SpaceController
+    spaceController.navigationItem.leftBarButtonItem = UIBarButtonItem(
+      image: UIImage(systemName: "xmark"),
+      style: .done,
+      target: self,
+      action: #selector(_dismissTerminal)
+    )
+
+    let nav = UINavigationController(rootViewController: spaceController)
+    nav.modalPresentationStyle = .fullScreen
+    let appearance = UINavigationBarAppearance()
+    appearance.configureWithDefaultBackground()
+    nav.navigationBar.standardAppearance = appearance
+    nav.navigationBar.scrollEdgeAppearance = appearance
+    nav.navigationBar.tintColor = .systemBlue
+    present(nav, animated: true)
+  }
+
+  @objc private func _dismissTerminal() {
+    dismiss(animated: true)
   }
 }
 
