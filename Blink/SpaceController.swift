@@ -68,14 +68,12 @@ class SpaceController: UIViewController {
   private var _snippetsVC: SnippetsViewController? = nil
   private var _blinkMenu: BlinkMenu? = nil
   private var _bottomTapAreaView = UIView()
-  var onAllSessionsClosed: (() -> Void)?
-  var onMinimize: (() -> Void)?
-  private var _closeBtn: UIButton?
-  private var _minimizeBtn: UIButton?
+  var onDismiss: (() -> Void)?
+  private var _dismissBtn: UIButton?
 
   func _closeAllSessions() {
-    let saved = onAllSessionsClosed
-    onAllSessionsClosed = nil
+    let saved = onDismiss
+    onDismiss = nil
     let keys = _viewportsKeys
     for key in keys {
       if let ctrl: TermController = SessionRegistry.shared.sessionFromIndexWith(key: key) {
@@ -86,7 +84,7 @@ class SpaceController: UIViewController {
     }
     _viewportsKeys.removeAll()
     _currentKey = nil
-    onAllSessionsClosed = saved
+    onDismiss = saved
   }
 
   func ensureShell() {
@@ -287,23 +285,14 @@ class SpaceController: UIViewController {
 //    addChild(_faceCam.controller)
     DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) { self.alertSubscriptionGroupViolation() }
 
-    // Close button — terminates sessions and dismisses
-    let closeBtn = UIButton(type: .system)
-    closeBtn.setImage(UIImage(systemName: "xmark.circle.fill"), for: .normal)
-    closeBtn.tintColor = UIColor.red.withAlphaComponent(0.5)
-    closeBtn.addTarget(self, action: #selector(_onCloseTap), for: .touchUpInside)
-    closeBtn.isHidden = true
-    view.addSubview(closeBtn)
-    _closeBtn = closeBtn
-
-    // Minimize button — keeps sessions alive, dismisses
-    let minBtn = UIButton(type: .system)
-    minBtn.setImage(UIImage(systemName: "minus.circle.fill"), for: .normal)
-    minBtn.tintColor = UIColor.gray.withAlphaComponent(0.5)
-    minBtn.addTarget(self, action: #selector(_onMinimizeTap), for: .touchUpInside)
-    minBtn.isHidden = true
-    view.addSubview(minBtn)
-    _minimizeBtn = minBtn
+    // Dismiss button — keeps sessions alive, goes back to hosts
+    let btn = UIButton(type: .system)
+    btn.setImage(UIImage(systemName: "xmark.circle.fill"), for: .normal)
+    btn.tintColor = UIColor.gray.withAlphaComponent(0.5)
+    btn.addTarget(self, action: #selector(_onDismissTap), for: .touchUpInside)
+    btn.isHidden = true
+    view.addSubview(btn)
+    _dismissBtn = btn
   }
   
   func alertSubscriptionGroupViolation() {
@@ -359,15 +348,12 @@ Please go to your subscriptions and cancel one of them!
   override func viewDidAppear(_ animated: Bool) {
     super.viewDidAppear(animated)
 
-    // Position close + minimize buttons below safe area
-    if let close = _closeBtn, let min = _minimizeBtn, onAllSessionsClosed != nil {
+    // Position dismiss button
+    if let btn = _dismissBtn, onDismiss != nil {
       let top = view.safeAreaInsets.top + 4
-      close.frame = CGRect(x: view.bounds.width - 44, y: top, width: 36, height: 36)
-      min.frame = CGRect(x: view.bounds.width - 86, y: top, width: 36, height: 36)
-      close.isHidden = false
-      min.isHidden = false
-      view.bringSubviewToFront(close)
-      view.bringSubviewToFront(min)
+      btn.frame = CGRect(x: view.bounds.width - 44, y: top, width: 36, height: 36)
+      btn.isHidden = false
+      view.bringSubviewToFront(btn)
     }
 
     #if targetEnvironment(macCatalyst)
@@ -381,15 +367,9 @@ Please go to your subscriptions and cancel one of them!
     #endif
   }
 
-  @objc private func _onCloseTap() {
-    // Terminate all sessions, then dismiss
-    _closeAllSessions()
-    onAllSessionsClosed?()
-  }
-
-  @objc private func _onMinimizeTap() {
-    // Keep sessions alive, just dismiss
-    onMinimize?()
+  @objc private func _onDismissTap() {
+    // Go back to hosts, keep sessions alive
+    onDismiss?()
   }
 
   @objc func _UISceneDidEnterBackgroundNotification(_ n: Notification) {
@@ -511,7 +491,7 @@ Please go to your subscriptions and cancel one of them!
     SessionRegistry.shared.remove(forKey: currentKey)
     _viewportsKeys.remove(at: idx)
     if _viewportsKeys.isEmpty {
-      if let cb = onAllSessionsClosed { cb() }
+      if let cb = onDismiss { cb() }
       else { _newShellAction(animated: false) }
       return
     }

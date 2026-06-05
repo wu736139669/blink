@@ -67,17 +67,22 @@ class MainTabController: UITabBarController {
   }
 
   private func _openTerminal(command: String = "") {
-    // Resume existing sessions or create new
+    // If terminal is already presented, just add a new connection to it
+    if spaceController.presentingViewController != nil {
+      if !command.isEmpty {
+        spaceController.runShellSessionIntent(command: command)
+      }
+      return
+    }
+
+    // First open: create shell and present
     if !spaceController._hasActiveSessions() && command.isEmpty {
       spaceController.ensureShell()
     } else if !command.isEmpty {
       spaceController.runShellSessionIntent(command: command)
     }
 
-    spaceController.onAllSessionsClosed = { [weak self] in
-      self?.dismiss(animated: true)
-    }
-    spaceController.onMinimize = { [weak self] in
+    spaceController.onDismiss = { [weak self] in
       self?.dismiss(animated: true)
     }
     spaceController.modalPresentationStyle = .fullScreen
