@@ -82,6 +82,12 @@ class SpaceController: UIViewController {
   private var _sessionTimes: [UUID: Date] = [:]
   private var _sessionNames: [UUID: String] = [:]
   private let _terminalChromeTopInset: CGFloat = 48
+  private let _terminalToolDrawerHeight: CGFloat = 224
+  private var _terminalToolDrawerVisible = false
+  private var _terminalToolDrawerHost: UIHostingController<TerminalToolDrawerView>?
+  private var _terminalToolBottomInset: CGFloat {
+    _terminalToolDrawerVisible ? _terminalToolDrawerHeight + 8 : 0
+  }
 
   static let sessionsChangedNotification = NSNotification.Name("BlinkSessionsChanged")
 
@@ -142,6 +148,7 @@ class SpaceController: UIViewController {
   }
 
   func _closeAllSessions() {
+    hideTerminalTools(animated: false)
     let keys = _viewportsKeys
     for key in keys {
       if let ctrl: TermController = SessionRegistry.shared.sessionFromIndexWith(key: key) {
@@ -274,6 +281,9 @@ class SpaceController: UIViewController {
     _bottomTapAreaView.frame = CGRect(x: windowBounds.width * 0.5 - 250, y: windowBounds.height - height, width: 250 * 2, height: height)
 //    _bottomTapAreaView.backgroundColor = UIColor.red
     self.view.bringSubviewToFront(_bottomTapAreaView);
+    if let toolDrawerView = _terminalToolDrawerHost?.view {
+      self.view.bringSubviewToFront(toolDrawerView)
+    }
     if let sessionBarView = _sessionBarHost?.view {
       self.view.bringSubviewToFront(sessionBarView)
     }
@@ -351,9 +361,114 @@ class SpaceController: UIViewController {
   }
 
   private func _updateTerminalChromeInsets() {
-    let insets = UIEdgeInsets(top: _terminalChromeTopInset, left: 0, bottom: 0, right: 0)
+    let insets = UIEdgeInsets(top: _terminalChromeTopInset, left: 0, bottom: _terminalToolBottomInset, right: 0)
     forEachActive { term in
       term.termView.additionalInsets = insets
+    }
+  }
+
+  func showTerminalTools() {
+    guard isViewLoaded, currentTerm() != nil else {
+      return
+    }
+
+    _ = KBTracker.shared.input?.resignFirstResponder()
+
+    if let host = _terminalToolDrawerHost {
+      _terminalToolDrawerVisible = true
+      _updateTerminalChromeInsets()
+      view.bringSubviewToFront(host.view)
+      return
+    }
+
+    let drawer = TerminalToolDrawerView(
+      onAction: { [weak self] action in
+        self?._sendTerminalToolAction(action)
+      },
+      onClose: { [weak self] in
+        self?.hideTerminalTools()
+      },
+      onKeyboard: { [weak self] in
+        self?.hideTerminalTools(refocus: true)
+      }
+    )
+    let host = UIHostingController(rootView: drawer)
+    host.view.translatesAutoresizingMaskIntoConstraints = false
+    host.view.backgroundColor = .clear
+
+    addChild(host)
+    view.addSubview(host.view)
+    NSLayoutConstraint.activate([
+      host.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+      host.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+      host.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
+      host.view.heightAnchor.constraint(equalToConstant: _terminalToolDrawerHeight)
+    ])
+    host.didMove(toParent: self)
+
+    _terminalToolDrawerHost = host
+    _terminalToolDrawerVisible = true
+    _updateTerminalChromeInsets()
+    view.bringSubviewToFront(host.view)
+
+    host.view.alpha = 0
+    host.view.transform = CGAffineTransform(translationX: 0, y: 18)
+    UIView.animate(withDuration: 0.18, delay: 0, options: [.curveEaseOut]) {
+      host.view.alpha = 1
+      host.view.transform = .identity
+    }
+  }
+
+  func hideTerminalTools(refocus: Bool = false, animated: Bool = true) {
+    guard let host = _terminalToolDrawerHost else {
+      if refocus {
+        _focusOnShell()
+      }
+      return
+    }
+
+    _terminalToolDrawerHost = nil
+    _terminalToolDrawerVisible = false
+    _updateTerminalChromeInsets()
+
+    host.willMove(toParent: nil)
+    let removeHost = {
+      host.view.removeFromSuperview()
+      host.removeFromParent()
+      if refocus {
+        self._focusOnShell()
+      }
+    }
+
+    guard animated else {
+      removeHost()
+      return
+    }
+
+    UIView.animate(withDuration: 0.16, delay: 0, options: [.curveEaseIn]) {
+      host.view.alpha = 0
+      host.view.transform = CGAffineTransform(translationX: 0, y: 18)
+    } completion: { _ in
+      removeHost()
+    }
+  }
+
+  private func _sendTerminalToolAction(_ action: TerminalToolAction) {
+    guard foregroundActive else {
+      return
+    }
+
+    switch action {
+    case .hex(let hex):
+      let input = currentDevice?.view?.browserView ?? currentDevice?.view?.webView
+      input?.reportHex(hex)
+    case .key(let keyCode, let modifiers):
+      let input = currentDevice?.view?.browserView ?? currentDevice?.view?.webView
+      input?.reportPress(modifiers, keyId: keyCode.id)
+    case .text(let text):
+      currentTerm()?.termView.paste(text)
+    case .pasteClipboard:
+      currentTerm()?.termView.paste(nil)
     }
   }
   
@@ -526,6 +641,8 @@ Please go to your subscriptions and cancel one of them!
     else {
       return
     }
+
+    hideTerminalTools(animated: false)
     
     let currentTerm = currentTerm()
     
@@ -603,6 +720,8 @@ Please go to your subscriptions and cancel one of them!
     sessionPayload: TermSessionPayload,
     completion: ((Bool) -> Void)? = nil)
   {
+    hideTerminalTools(animated: false)
+
     let term = TermController(sceneRole: sceneRole, sessionPayload: sessionPayload)
     term.delegate = self
     //term.layoutProvider = self
@@ -635,6 +754,7 @@ Please go to your subscriptions and cancel one of them!
   }
   
   func _closeCurrentSpace() {
+    hideTerminalTools(animated: false)
     currentTerm()?.terminate()
     _removeCurrentSpace()
   }
@@ -662,6 +782,8 @@ Please go to your subscriptions and cancel one of them!
   }
   
   private func _removeCurrentSpace(attachInput: Bool = true) {
+    hideTerminalTools(animated: false)
+
     guard
       let currentKey = _currentKey,
       let idx = _viewportsKeys.firstIndex(of: currentKey)
@@ -707,6 +829,7 @@ Please go to your subscriptions and cancel one of them!
   }
   
   @objc func _focusOnShell() {
+    hideTerminalTools(animated: false)
     _attachInputToCurrentTerm()
   }
   
@@ -1248,6 +1371,8 @@ extension SpaceController {
   }
 
   private func _toggleQuickActionActionWith(receiver: SpaceController) {
+    hideTerminalTools(animated: false)
+
     if let menu = _blinkMenu {
       _blinkMenu = nil
       UIView.animate(withDuration: 0.15) {
@@ -1408,6 +1533,8 @@ extension SpaceController {
     else {
       return
     }
+
+    hideTerminalTools(animated: false)
     
     let term: TermController = SessionRegistry.shared[key]
     let direction: UIPageViewController.NavigationDirection = currentIdx < idx ? .forward : .reverse
@@ -1516,6 +1643,213 @@ extension SpaceController: SnippetContext {
     return self.currentDevice
   }
 
+}
+
+private enum TerminalToolAction {
+  case hex(String)
+  case key(KeyCode, UIKeyModifierFlags)
+  case text(String)
+  case pasteClipboard
+}
+
+private enum TerminalToolTab: String, CaseIterable, Identifiable {
+  case keys = "Keys"
+  case symbols = "Symbols"
+
+  var id: String { rawValue }
+}
+
+private struct TerminalToolItem: Identifiable {
+  let id: String
+  let title: String
+  let icon: String?
+  let action: TerminalToolAction
+  let isProminent: Bool
+
+  init(_ title: String, icon: String? = nil, action: TerminalToolAction, isProminent: Bool = false) {
+    self.id = title
+    self.title = title
+    self.icon = icon
+    self.action = action
+    self.isProminent = isProminent
+  }
+}
+
+private struct TerminalToolDrawerView: View {
+  @State private var selectedTab: TerminalToolTab = .keys
+  let onAction: (TerminalToolAction) -> Void
+  let onClose: () -> Void
+  let onKeyboard: () -> Void
+
+  private var items: [TerminalToolItem] {
+    selectedTab == .keys ? Self.keyItems : Self.symbolItems
+  }
+
+  var body: some View {
+    VStack(spacing: 0) {
+      HStack(spacing: 8) {
+        Picker("Mode", selection: $selectedTab) {
+          ForEach(TerminalToolTab.allCases) { tab in
+            Text(tab.rawValue).tag(tab)
+          }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .frame(maxWidth: 220)
+
+        Spacer(minLength: 8)
+
+        TerminalToolChromeButton(icon: "keyboard", accessibilityLabel: "Keyboard", action: onKeyboard)
+        TerminalToolChromeButton(icon: "xmark", accessibilityLabel: "Close", action: onClose)
+      }
+      .padding(.horizontal, 12)
+      .padding(.top, 10)
+      .padding(.bottom, 8)
+
+      ScrollView(.vertical, showsIndicators: false) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 56), spacing: 8)], spacing: 8) {
+          ForEach(items) { item in
+            TerminalToolItemButton(item: item) {
+              onAction(item.action)
+            }
+          }
+        }
+        .padding(.horizontal, 12)
+        .padding(.bottom, 12)
+      }
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .background(.regularMaterial)
+    .overlay(alignment: .top) {
+      Divider()
+    }
+  }
+
+  private static let keyItems: [TerminalToolItem] = [
+    TerminalToolItem("^C", action: .hex("03"), isProminent: true),
+    TerminalToolItem("^D", action: .hex("04")),
+    TerminalToolItem("^Z", action: .hex("1A")),
+    TerminalToolItem("^L", action: .hex("0C")),
+    TerminalToolItem("^A", action: .hex("01")),
+    TerminalToolItem("^E", action: .hex("05")),
+    TerminalToolItem("^U", action: .hex("15")),
+    TerminalToolItem("^K", action: .hex("0B")),
+    TerminalToolItem("^W", action: .hex("17")),
+    TerminalToolItem("^R", action: .hex("12")),
+    TerminalToolItem("^S", action: .hex("13")),
+    TerminalToolItem("^Q", action: .hex("11")),
+    TerminalToolItem("Home", action: .key(.home, [])),
+    TerminalToolItem("End", action: .key(.end, [])),
+    TerminalToolItem("PgUp", action: .key(.pageUp, [])),
+    TerminalToolItem("PgDn", action: .key(.pageDown, [])),
+    TerminalToolItem("F1", action: .key(.f1, [])),
+    TerminalToolItem("F2", action: .key(.f2, [])),
+    TerminalToolItem("F3", action: .key(.f3, [])),
+    TerminalToolItem("F4", action: .key(.f4, [])),
+    TerminalToolItem("F5", action: .key(.f5, [])),
+    TerminalToolItem("F6", action: .key(.f6, [])),
+    TerminalToolItem("F7", action: .key(.f7, [])),
+    TerminalToolItem("F8", action: .key(.f8, [])),
+    TerminalToolItem("F9", action: .key(.f9, [])),
+    TerminalToolItem("F10", action: .key(.f10, [])),
+    TerminalToolItem("F11", action: .key(.f11, [])),
+    TerminalToolItem("F12", action: .key(.f12, [])),
+    TerminalToolItem("paste", icon: "doc.on.clipboard", action: .pasteClipboard)
+  ]
+
+  private static let symbolItems: [TerminalToolItem] = [
+    TerminalToolItem("/", action: .text("/")),
+    TerminalToolItem("\\", action: .text("\\")),
+    TerminalToolItem("|", action: .text("|")),
+    TerminalToolItem("~", action: .text("~")),
+    TerminalToolItem("`", action: .text("`")),
+    TerminalToolItem("-", action: .text("-")),
+    TerminalToolItem("_", action: .text("_")),
+    TerminalToolItem("=", action: .text("=")),
+    TerminalToolItem("+", action: .text("+")),
+    TerminalToolItem(":", action: .text(":")),
+    TerminalToolItem(";", action: .text(";")),
+    TerminalToolItem("'", action: .text("'")),
+    TerminalToolItem("\"", action: .text("\"")),
+    TerminalToolItem("!", action: .text("!")),
+    TerminalToolItem("?", action: .text("?")),
+    TerminalToolItem("*", action: .text("*")),
+    TerminalToolItem("$", action: .text("$")),
+    TerminalToolItem("#", action: .text("#")),
+    TerminalToolItem("%", action: .text("%")),
+    TerminalToolItem("^", action: .text("^")),
+    TerminalToolItem("&", action: .text("&")),
+    TerminalToolItem("<", action: .text("<")),
+    TerminalToolItem(">", action: .text(">")),
+    TerminalToolItem("(", action: .text("(")),
+    TerminalToolItem(")", action: .text(")")),
+    TerminalToolItem("[", action: .text("[")),
+    TerminalToolItem("]", action: .text("]")),
+    TerminalToolItem("{", action: .text("{")),
+    TerminalToolItem("}", action: .text("}"))
+  ]
+}
+
+private struct TerminalToolChromeButton: View {
+  let icon: String
+  let accessibilityLabel: String
+  let action: () -> Void
+
+  var body: some View {
+    Button(action: action) {
+      Image(systemName: icon)
+        .font(.system(size: 15, weight: .semibold))
+        .frame(width: 36, height: 32)
+    }
+    .buttonStyle(TerminalToolButtonStyle())
+    .accessibilityLabel(accessibilityLabel)
+  }
+}
+
+private struct TerminalToolItemButton: View {
+  let item: TerminalToolItem
+  let action: () -> Void
+
+  var body: some View {
+    Button(action: action) {
+      HStack(spacing: 5) {
+        if let icon = item.icon {
+          Image(systemName: icon)
+            .font(.system(size: 12, weight: .semibold))
+        }
+        Text(item.title)
+          .font(.system(size: 13, weight: .semibold))
+          .lineLimit(1)
+          .minimumScaleFactor(0.72)
+      }
+      .frame(maxWidth: .infinity)
+      .frame(height: 36)
+      .padding(.horizontal, 8)
+    }
+    .buttonStyle(TerminalToolButtonStyle(isProminent: item.isProminent))
+    .accessibilityLabel(item.title)
+  }
+}
+
+private struct TerminalToolButtonStyle: ButtonStyle {
+  var isProminent: Bool = false
+
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .foregroundColor(isProminent ? Color(uiColor: UIColor.blinkTint) : Color(.label))
+      .background(
+        RoundedRectangle(cornerRadius: 8, style: .continuous)
+          .fill(_backgroundColor(configuration.isPressed))
+      )
+      .opacity(configuration.isPressed ? 0.72 : 1)
+  }
+
+  private func _backgroundColor(_ isPressed: Bool) -> Color {
+    if isProminent {
+      return Color(uiColor: UIColor.blinkTint).opacity(isPressed ? 0.24 : 0.16)
+    }
+    return Color(.secondarySystemFill).opacity(isPressed ? 0.82 : 1)
+  }
 }
 
 private struct TerminalSessionBarItem: Identifiable {

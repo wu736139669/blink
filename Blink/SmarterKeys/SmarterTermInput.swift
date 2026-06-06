@@ -185,6 +185,7 @@ import Combine
   
   
   override func resignFirstResponder() -> Bool {
+    _resetTerminalAccessoryState()
     let res = super.resignFirstResponder()
     if res {
       device?.blur()
@@ -210,8 +211,41 @@ import Combine
       acc.onSuggestionTapped = { text in
         NotificationCenter.default.post(name: NSNotification.Name("BlinkSuggestionTapped"), object: nil, userInfo: ["text": text])
       }
-      acc.onDismissKeyboard = { [weak self] in self?.resignFirstResponder() }
+      acc.onTerminalAction = { [weak self] action in
+        self?._handleTerminalAccessoryAction(action)
+      }
+      acc.onDismissKeyboard = { [weak self] in
+        self?._resetTerminalAccessoryState()
+        self?.resignFirstResponder()
+      }
       _inputAccessoryView = acc
+    }
+  }
+
+  private func _resetTerminalAccessoryState() {
+    (_inputAccessoryView as? KBAccessoryView)?.resetTerminalControlState()
+  }
+
+  private func _handleTerminalAccessoryAction(_ action: TerminalAccessoryAction) {
+    switch action {
+    case .insertText(let text):
+      NotificationCenter.default.post(name: NSNotification.Name("BlinkSuggestionTapped"), object: nil, userInfo: ["text": text])
+    case .hex(let hex):
+      reportHex(hex)
+    case .keyPress(let keyCode, let text, let modifiers):
+      reportToolbarPress(modifiers, keyId: "\(keyCode.id):\(text)")
+    case .modifierFlagsChanged(let modifiers):
+      reportToolbarModifierFlags(modifiers)
+    case .paste:
+      paste(nil)
+    case .dismissKeyboard:
+      _resetTerminalAccessoryState()
+      resignFirstResponder()
+    case .showTools:
+      let spCtrl = spaceController
+      _resetTerminalAccessoryState()
+      resignFirstResponder()
+      spCtrl?.showTerminalTools()
     }
   }
 

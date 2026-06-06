@@ -32,13 +32,28 @@
 import UIKit
 import SwiftUI
 
+enum TerminalAccessoryAction {
+  case insertText(String)
+  case hex(String)
+  case keyPress(keyCode: KeyCode, text: String, modifiers: UIKeyModifierFlags)
+  case modifierFlagsChanged(UIKeyModifierFlags)
+  case paste
+  case dismissKeyboard
+  case showTools
+}
+
 class KBAccessoryView: UIInputView {
   private let _kbView: KBView
   private var _glassEffectView: UIVisualEffectView?
   private var _suggestionBar: UIView?
+  private var _suggestionHost: UIHostingController<TerminalControlPanelView>?
+  private var _suggestionBarHeightConstraint: NSLayoutConstraint?
   var onSuggestionTapped: ((String) -> Void)?
+  var onTerminalAction: ((TerminalAccessoryAction) -> Void)?
   var onDismissKeyboard: (() -> Void)?
-  var suggestionModel: SuggestionModel? { didSet { _updateSuggestionBar() } }
+  var suggestionModel: SuggestionModel? {
+    didSet { _updateSuggestionBar() }
+  }
 
   init(kbView: KBView) {
     _kbView = kbView
@@ -46,30 +61,10 @@ class KBAccessoryView: UIInputView {
     translatesAutoresizingMaskIntoConstraints = false
     allowsSelfSizing = true
 
-    self.frame.size.height = _kbView.intrinsicContentSize.height
+    self.frame.size.height = 48
 
     if #available(iOS 26.0, *) {
       _setupGlassMaterialEffect()
-    } else {
-      addSubview(_kbView)
-    }
-
-    _kbView.translatesAutoresizingMaskIntoConstraints = false
-    let margin: CGFloat = 0.0
-
-    if #available(iOS 26.0, *) {
-      guard let glassEffectView = _glassEffectView else { return }
-      NSLayoutConstraint.activate([
-        _kbView.leadingAnchor.constraint(equalTo: glassEffectView.contentView.leadingAnchor, constant: margin),
-        _kbView.trailingAnchor.constraint(equalTo: glassEffectView.contentView.trailingAnchor, constant: -margin),
-        _kbView.bottomAnchor.constraint(equalTo: glassEffectView.contentView.bottomAnchor)
-      ])
-    } else {
-      NSLayoutConstraint.activate([
-        _kbView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: margin),
-        _kbView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -margin),
-        _kbView.bottomAnchor.constraint(equalTo: bottomAnchor)
-      ])
     }
   }
 
@@ -79,30 +74,50 @@ class KBAccessoryView: UIInputView {
 
   private func _updateSuggestionBar() {
     _suggestionBar?.removeFromSuperview()
+    _suggestionHost = nil
+    _suggestionBarHeightConstraint = nil
     guard let model = suggestionModel else { return }
-    let bar = SuggestionBarView(
+    let bar = TerminalControlPanelView(
       model: model,
-      onSelect: { [weak self] t in self?.onSuggestionTapped?(t) },
+      onAction: { [weak self] action in self?._handleTerminalAction(action) },
       onDismissKeyboard: { [weak self] in self?.onDismissKeyboard?() }
     )
     let host = UIHostingController(rootView: bar)
     host.view.backgroundColor = .clear
     host.view.translatesAutoresizingMaskIntoConstraints = false
+    _suggestionHost = host
     let container = _glassEffectView?.contentView ?? self
     container.insertSubview(host.view, at: 0)
     _suggestionBar = host.view
+    let heightConstraint = host.view.heightAnchor.constraint(equalToConstant: model.panelHeight)
+    _suggestionBarHeightConstraint = heightConstraint
     NSLayoutConstraint.activate([
       host.view.leadingAnchor.constraint(equalTo: container.leadingAnchor),
       host.view.trailingAnchor.constraint(equalTo: container.trailingAnchor),
       host.view.topAnchor.constraint(equalTo: container.topAnchor),
-      host.view.heightAnchor.constraint(equalToConstant: 30),
+      heightConstraint,
     ])
     invalidateIntrinsicContentSize()
   }
 
+  private func _handleTerminalAction(_ action: TerminalAccessoryAction) {
+    switch action {
+    case .insertText(let text):
+      onSuggestionTapped?(text)
+    case .dismissKeyboard:
+      onDismissKeyboard?()
+    default:
+      onTerminalAction?(action)
+    }
+  }
+
+  func resetTerminalControlState() {
+    suggestionModel?.resetModifierActions().forEach { _handleTerminalAction($0) }
+  }
+
   override var intrinsicContentSize: CGSize {
-    let kh = _kbView.intrinsicContentSize.height
-    return _suggestionBar != nil ? CGSize(width: -1, height: kh + 30) : CGSize(width: -1, height: kh)
+    let panelHeight = suggestionModel?.panelHeight ?? 0
+    return CGSize(width: -1, height: panelHeight)
   }
   
   @available(iOS 26.0, *)
@@ -151,8 +166,6 @@ class KBAccessoryView: UIInputView {
     _glassEffectView = glassEffectView
     
     let glassEffect = _createGlassEffect()
-
-    glassEffectView.contentView.addSubview(_kbView)
     
     addSubview(glassEffectView)
     
@@ -176,63 +189,218 @@ extension KBAccessoryView: UIInputViewAudioFeedback {
   }
 }
 
-// MARK: - Suggestion Bar
+// MARK: - Terminal Control Panel
 
-private struct SuggestionBarView: View {
+private struct TerminalControlPanelView: View {
   @ObservedObject var model: SuggestionModel
-  var onSelect: ((String) -> Void)?
+  var onAction: ((TerminalAccessoryAction) -> Void)?
   var onDismissKeyboard: (() -> Void)?
 
   var body: some View {
-    ScrollView(.horizontal, showsIndicators: false) {
-      HStack(spacing: 3) {
-        Button(action: { onDismissKeyboard?() }) {
-          Image(systemName: "keyboard.chevron.compact.down")
-            .font(.system(size: 14, weight: .medium)).foregroundColor(.secondary)
-            .frame(height: 26).padding(.horizontal, 6)
-        }
-        ForEach(model.items.prefix(16), id: \.label) { item in
-          Button(action: { onSelect?(item.text) }) {
-            HStack(spacing: 3) {
-              Image(systemName: item.icon).font(.system(size: 10, weight: .medium))
-              Text(item.label).font(.system(size: 12, weight: .medium)).lineLimit(1)
-            }
-            .padding(.horizontal, 8).frame(height: 22)
-            .background(Capsule().fill(Color(.tertiarySystemFill)))
-            .foregroundColor(.primary)
+    HStack(spacing: 8) {
+      ScrollView(.horizontal, showsIndicators: false) {
+        HStack(spacing: 6) {
+          ForEach(model.quickItems) { item in
+            TerminalControlButton(
+              item: item,
+              isActive: model.isActive(item),
+              fillsWidth: false,
+              action: { _perform(item) }
+            )
           }
         }
+        .padding(.trailing, 2)
       }
-      .padding(.horizontal, 10).padding(.vertical, 2)
+
+      Button(action: { onDismissKeyboard?() }) {
+        Image(systemName: "keyboard.chevron.compact.down")
+          .font(.system(size: 16, weight: .semibold))
+          .frame(width: 38, height: 34)
+      }
+      .buttonStyle(TerminalControlButtonStyle())
     }
-    .frame(height: 30)
-    .background(Color(.systemBackground).opacity(0.03))
+    .padding(.horizontal, 8)
+    .padding(.vertical, 6)
+    .frame(height: model.panelHeight)
+    .background(Color(.secondarySystemBackground).opacity(0.92))
+  }
+
+  private func _perform(_ item: SuggestionItem) {
+    for action in model.actions(for: item) {
+      onAction?(action)
+    }
   }
 }
 
-struct SuggestionItem { let label: String; let icon: String; let text: String }
+private struct TerminalControlButton: View {
+  let item: SuggestionItem
+  let isActive: Bool
+  let fillsWidth: Bool
+  let action: () -> Void
+
+  var body: some View {
+    Button(action: action) {
+      HStack(spacing: 5) {
+        if let icon = item.icon {
+          Image(systemName: icon)
+            .font(.system(size: item.isCompact ? 12 : 13, weight: .semibold))
+        }
+        if !item.label.isEmpty {
+          Text(item.label)
+            .font(.system(size: item.isCompact ? 13 : 14, weight: .semibold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.72)
+        }
+      }
+      .frame(minWidth: item.isCompact ? 38 : 58)
+      .frame(maxWidth: fillsWidth ? .infinity : nil)
+      .frame(height: item.isCompact ? 32 : 38)
+      .padding(.horizontal, item.isCompact ? 7 : 10)
+    }
+    .buttonStyle(TerminalControlButtonStyle(isActive: isActive, isProminent: item.isProminent))
+  }
+}
+
+private struct TerminalControlButtonStyle: ButtonStyle {
+  var isActive: Bool = false
+  var isProminent: Bool = false
+
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .foregroundColor(_foregroundColor)
+      .background(
+        RoundedRectangle(cornerRadius: 8, style: .continuous)
+          .fill(_backgroundColor(configuration.isPressed))
+      )
+      .overlay(
+        RoundedRectangle(cornerRadius: 8, style: .continuous)
+          .stroke(_borderColor, lineWidth: isActive ? 1 : 0)
+      )
+      .opacity(configuration.isPressed ? 0.72 : 1)
+  }
+
+  private var _foregroundColor: Color {
+    if isActive || isProminent {
+      return Color(uiColor: UIColor.blinkTint)
+    }
+    return Color(.secondaryLabel)
+  }
+
+  private var _borderColor: Color {
+    Color(uiColor: UIColor.blinkTint).opacity(0.55)
+  }
+
+  private func _backgroundColor(_ isPressed: Bool) -> Color {
+    if isActive || isProminent {
+      return Color(uiColor: UIColor.blinkTint).opacity(isPressed ? 0.24 : 0.16)
+    }
+    return Color(.tertiarySystemFill).opacity(isPressed ? 0.72 : 1)
+  }
+}
+
+struct SuggestionItem: Identifiable {
+  let id: String
+  let label: String
+  let icon: String?
+  let action: SuggestionAction
+  let isCompact: Bool
+  let isProminent: Bool
+
+  init(
+    id: String? = nil,
+    label: String,
+    icon: String? = nil,
+    action: SuggestionAction,
+    isCompact: Bool = false,
+    isProminent: Bool = false
+  ) {
+    self.id = id ?? label
+    self.label = label
+    self.icon = icon
+    self.action = action
+    self.isCompact = isCompact
+    self.isProminent = isProminent
+  }
+}
+
+enum SuggestionAction {
+  case text(String)
+  case key(KeyCode, String, UIKeyModifierFlags)
+  case controlHex(String)
+  case modifier(UIKeyModifierFlags)
+  case paste
+  case showTools
+
+  static func press(_ keyCode: KeyCode, _ text: String, modifiers: UIKeyModifierFlags = []) -> Self {
+    .key(keyCode, text, modifiers)
+  }
+}
 
 class SuggestionModel: ObservableObject {
-  @Published var items: [SuggestionItem] = []
+  @Published var quickItems: [SuggestionItem] = []
+  @Published private var activeModifiers: UIKeyModifierFlags = []
+
+  var panelHeight: CGFloat {
+    48
+  }
+
   init() { refresh() }
+
   func refresh() {
-    var r: [SuggestionItem] = [
-      SuggestionItem(label: "Esc", icon: "escape", text: "\u{1B}"),
-      SuggestionItem(label: "Tab", icon: "arrow.right.to.line", text: "\t"),
-      SuggestionItem(label: "ssh", icon: "terminal", text: "ssh "),
-      SuggestionItem(label: "mosh", icon: "antenna.radiowaves.left.and.right", text: "mosh "),
-      SuggestionItem(label: "config", icon: "gearshape", text: "config "),
-      SuggestionItem(label: "ls", icon: "folder", text: "ls "),
-      SuggestionItem(label: "cd", icon: "folder", text: "cd "),
-      SuggestionItem(label: "vim", icon: "doc.text", text: "vim "),
-      SuggestionItem(label: "scp", icon: "arrow.up.arrow.down", text: "scp "),
-      SuggestionItem(label: "curl", icon: "globe", text: "curl "),
-      SuggestionItem(label: "grep", icon: "magnifyingglass", text: "grep "),
-      SuggestionItem(label: "clear", icon: "eraser", text: "clear"),
+    quickItems = [
+      SuggestionItem(label: "esc", action: .press(.escape, "Escape"), isCompact: true),
+      SuggestionItem(label: "tab", action: .press(.tab, "Tab"), isCompact: true),
+      SuggestionItem(label: "ctrl", action: .modifier(.control), isCompact: true),
+      SuggestionItem(label: "alt", action: .modifier(.alternate), isCompact: true),
+      SuggestionItem(id: "left", label: "", icon: "arrowtriangle.left.fill", action: .press(.left, "ArrowLeft"), isCompact: true),
+      SuggestionItem(id: "up", label: "", icon: "arrowtriangle.up.fill", action: .press(.up, "ArrowUp"), isCompact: true),
+      SuggestionItem(id: "down", label: "", icon: "arrowtriangle.down.fill", action: .press(.down, "ArrowDown"), isCompact: true),
+      SuggestionItem(id: "right", label: "", icon: "arrowtriangle.right.fill", action: .press(.right, "ArrowRight"), isCompact: true),
+      SuggestionItem(label: "^C", action: .controlHex("03"), isCompact: true, isProminent: true),
+      SuggestionItem(label: "paste", action: .paste, isCompact: true),
+      SuggestionItem(id: "tools", label: "", icon: "slider.horizontal.3", action: .showTools, isCompact: true),
     ]
-    for h in (BKHosts.all() as? [BKHosts] ?? []).compactMap({ $0.host }) {
-      r.append(SuggestionItem(label: h, icon: "server.rack", text: "ssh \(h)\r"))
+  }
+
+  func actions(for item: SuggestionItem) -> [TerminalAccessoryAction] {
+    switch item.action {
+    case .text(let text):
+      return _modifierResetActions() + [.insertText(text)]
+    case .controlHex(let hex):
+      return _modifierResetActions() + [.hex(hex)]
+    case .key(let keyCode, let text, let modifiers):
+      let flags = activeModifiers.union(modifiers)
+      return [.keyPress(keyCode: keyCode, text: text, modifiers: flags)] + _modifierResetActions()
+    case .modifier(let flags):
+      var updatedModifiers = activeModifiers
+      if updatedModifiers.contains(flags) {
+        updatedModifiers.remove(flags)
+      } else {
+        updatedModifiers.insert(flags)
+      }
+      activeModifiers = updatedModifiers
+      return [.modifierFlagsChanged(activeModifiers)]
+    case .paste:
+      return _modifierResetActions() + [.paste]
+    case .showTools:
+      return _modifierResetActions() + [.showTools]
     }
-    items = r
+  }
+
+  func isActive(_ item: SuggestionItem) -> Bool {
+    switch item.action {
+    case .modifier(let flags): return activeModifiers.contains(flags)
+    default: return false
+    }
+  }
+
+  func resetModifierActions() -> [TerminalAccessoryAction] {
+    _modifierResetActions()
+  }
+
+  private func _modifierResetActions() -> [TerminalAccessoryAction] {
+    guard !activeModifiers.isEmpty else { return [] }
+    activeModifiers = []
+    return [.modifierFlagsChanged([])]
   }
 }
