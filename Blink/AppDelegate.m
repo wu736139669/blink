@@ -338,11 +338,7 @@ configurationForConnectingSceneSession:(UISceneSession *)connectingSceneSession
       return;
     }
   }
-  if (_enforceSuspension) {
-    [self _suspendApplication];
-  } else {
-    [self _startMonitoringForSuspending];
-  }
+  [self _suspendApplication];
 }
 
 - (void)_onSceneWillEnterForeground:(NSNotification *)notification {

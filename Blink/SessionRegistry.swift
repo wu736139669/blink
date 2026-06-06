@@ -166,6 +166,10 @@ protocol SuspendableSession: class {
     unarchiver.finishDecoding()
     return payload
   }
+
+  func archivedKeys() -> [UUID] {
+    _metaIndex.keys.filter { _fsStateExists(forKey: $0) == true }
+  }
   
   
   private func _resume(forKey key: UUID) {

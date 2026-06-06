@@ -201,6 +201,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
       _spCtrl.managedExternally = true
     }
     _spCtrl.restoreWith(stateRestorationActivity: session.stateRestorationActivity)
+    _spCtrl.restoreArchivedManagedSessionsIfNeeded()
 
     if session.role == .windowExternalDisplayNonInteractive,
       let mainScene = UIApplication.shared.connectedScenes.activeAppScene() {

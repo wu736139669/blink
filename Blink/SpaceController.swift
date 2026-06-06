@@ -168,6 +168,14 @@ class SpaceController: UIViewController {
     !_viewportsKeys.isEmpty
   }
 
+  func restoreArchivedManagedSessionsIfNeeded() {
+    guard managedExternally, _viewportsKeys.isEmpty else {
+      return
+    }
+
+    restore(withState: UIState(keys: SessionRegistry.shared.archivedKeys()))
+  }
+
   func _closeSession(_ key: UUID) {
     _closeShell(key: key)
   }
@@ -526,6 +534,10 @@ Please go to your subscriptions and cancel one of them!
         _ = ctrl.removeFromContainer()
       }
     }
+
+    if managedExternally {
+      SessionRegistry.shared.suspend()
+    }
   }
   
   @objc func _UISceneWillEnterForegroundNotification(_ n: Notification) {
@@ -773,8 +785,12 @@ Please go to your subscriptions and cancel one of them!
 extension SpaceController: UIStateRestorable {
   func restore(withState state: UIState) {
     if managedExternally {
-      let keys = state.keys.filter { _restoredManagedSessionTitle(for: $0) != nil }
-      let droppedKeys = Set(state.keys).subtracting(keys)
+      var candidateKeys = state.keys
+      for key in SessionRegistry.shared.archivedKeys() where !candidateKeys.contains(key) {
+        candidateKeys.append(key)
+      }
+      let keys = candidateKeys.filter { _restoredManagedSessionTitle(for: $0) != nil }
+      let droppedKeys = Set(candidateKeys).subtracting(keys)
       droppedKeys.forEach { SessionRegistry.shared.remove(forKey: $0) }
       _viewportsKeys = keys
       if let currentKey = state.currentKey, keys.contains(currentKey) {
