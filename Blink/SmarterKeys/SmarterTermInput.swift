@@ -99,7 +99,11 @@ import Combine
   }
   
   func reset() {
-    
+
+  }
+
+  func resetTerminalControlState() {
+    (_inputAccessoryView as? KBAccessoryView)?.resetTerminalControlState()
   }
   
   func reportLang() {

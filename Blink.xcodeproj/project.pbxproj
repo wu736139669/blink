@@ -85,6 +85,7 @@
 		B7D450361DD3A87200CE0DBE /* BKiCloudSyncHandler.m in Sources */ = {isa = PBXBuildFile; fileRef = B7D450351DD3A87200CE0DBE /* BKiCloudSyncHandler.m */; };
 		B7D4503C1DD4706000CE0DBE /* Reachability.m in Sources */ = {isa = PBXBuildFile; fileRef = B7D4503B1DD4706000CE0DBE /* Reachability.m */; };
 		B7D6A6291E2D43A800EDF7B0 /* BKSmartKeysConfigViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = B7D6A6281E2D43A800EDF7B0 /* BKSmartKeysConfigViewController.m */; };
+		BC8BE29F571FE251119F66D6 /* CommandHistoryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2AE1BE8456855CC4B8C9B193 /* CommandHistoryStore.swift */; };
 		BD028AF32A8EC509002F5F54 /* TrialSupportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD028AF22A8EC509002F5F54 /* TrialSupportView.swift */; };
 		BD11E9E6270CD0FD003EA5AE /* openssl.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = D2F64C9425CA99AD00F2225D /* openssl.xcframework */; };
 		BD1758AC26EA8C5400AEC545 /* MenuController.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD1758AB26EA8C5400AEC545 /* MenuController.swift */; };
@@ -232,6 +233,7 @@
 		C9B2E0321D6B612400B89F69 /* BKFont.m in Sources */ = {isa = PBXBuildFile; fileRef = C9B2E00C1D6B612300B89F69 /* BKFont.m */; };
 		C9B2E0341D6B612400B89F69 /* BKTheme.m in Sources */ = {isa = PBXBuildFile; fileRef = C9B2E0101D6B612300B89F69 /* BKTheme.m */; };
 		C9B2E0351D6B612400B89F69 /* BKSettingsFileDownloader.m in Sources */ = {isa = PBXBuildFile; fileRef = C9B2E0131D6B612300B89F69 /* BKSettingsFileDownloader.m */; };
+		CDADD0F87F9D31CD46AFB3DF /* TerminalToolDrawerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8E504ABC1A83687C11E9EBA /* TerminalToolDrawerView.swift */; };
 		D2011CD726A6FF9F002E4E85 /* Alert.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2011CD626A6FF9F002E4E85 /* Alert.swift */; };
 		D2036B6323967F2F0013D2A3 /* BindingConfigView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2036B6223967F2F0013D2A3 /* BindingConfigView.swift */; };
 		D20394AA29E6B30400FB337F /* Receipt.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20394A929E6B30400FB337F /* Receipt.swift */; };
@@ -473,6 +475,7 @@
 		D2F330DA20A7127B0074ADD7 /* open.m in Sources */ = {isa = PBXBuildFile; fileRef = D2F330D920A7127B0074ADD7 /* open.m */; };
 		D2FBEC0B27CF505D00FD974A /* browse.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2FBEC0727CF505D00FD974A /* browse.swift */; };
 		D2FCB4DD2339F9DB00A88108 /* UIScrollView+Paging.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2FCB4DC2339F9DB00A88108 /* UIScrollView+Paging.swift */; };
+		E9DF095BC3F04C0B15016764 /* PasteModeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB9A6D734B7C9D7917F82EE1 /* PasteModeView.swift */; };
 		FD7EB1F32FD294DD004FC8B1 /* MainTabController.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD7EB1F22FD294DD004FC8B1 /* MainTabController.swift */; };
 /* End PBXBuildFile section */
 
@@ -833,6 +836,7 @@
 		07FABC1325C9AF8F00E1CC2C /* LocalFilesTests.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LocalFilesTests.swift; sourceTree = "<group>"; };
 		07FABC1425C9AF8F00E1CC2C /* CopyFilesTests.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = CopyFilesTests.swift; sourceTree = "<group>"; };
 		07FABC2125C9AFC400E1CC2C /* String+Extension.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = "String+Extension.swift"; sourceTree = "<group>"; };
+		2AE1BE8456855CC4B8C9B193 /* CommandHistoryStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CommandHistoryStore.swift; sourceTree = "<group>"; };
 		803B99D62582869200DC99C8 /* BKNotificationsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BKNotificationsView.swift; sourceTree = "<group>"; };
 		803B99E2258381B200DC99C8 /* SettingsHostingController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsHostingController.swift; sourceTree = "<group>"; };
 		85A34303200A837A009324F1 /* webfontloader.js */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.javascript; path = webfontloader.js; sourceTree = "<group>"; };
@@ -1228,12 +1232,14 @@
 		D2F64C9525CA99AD00F2225D /* libssh2.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = libssh2.xcframework; path = xcfs/.build/artifacts/xcfs/libssh2/libssh2.xcframework; sourceTree = SOURCE_ROOT; };
 		D2FBEC0727CF505D00FD974A /* browse.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = browse.swift; sourceTree = "<group>"; };
 		D2FCB4DC2339F9DB00A88108 /* UIScrollView+Paging.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "UIScrollView+Paging.swift"; sourceTree = "<group>"; };
+		E8E504ABC1A83687C11E9EBA /* TerminalToolDrawerView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TerminalToolDrawerView.swift; sourceTree = "<group>"; };
 		EA0BA18B1C0CC57B00719C1A /* Blink.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Blink.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		FB9A6D734B7C9D7917F82EE1 /* PasteModeView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PasteModeView.swift; sourceTree = "<group>"; };
 		FD7EB1F22FD294DD004FC8B1 /* MainTabController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainTabController.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
-		BDEC85752E8398940096BF4C /* PBXFileSystemSynchronizedBuildFileExceptionSet */ = {
+		BDEC85752E8398940096BF4C /* Exceptions for "Common" folder in "BlinkCode" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				BlinkLogging/BlinkLogging.swift,
@@ -1242,7 +1248,7 @@
 			);
 			target = BDBFA3042728914F00C77798 /* BlinkCode */;
 		};
-		BDEC85792E8399960096BF4C /* PBXFileSystemSynchronizedBuildFileExceptionSet */ = {
+		BDEC85792E8399960096BF4C /* Exceptions for "Common" folder in "Blink" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				BlinkLogging/BlinkLogging.swift,
@@ -1251,7 +1257,7 @@
 			);
 			target = EA0BA18A1C0CC57B00719C1A /* Blink */;
 		};
-		BDEC857A2E8399960096BF4C /* PBXFileSystemSynchronizedBuildFileExceptionSet */ = {
+		BDEC857A2E8399960096BF4C /* Exceptions for "Common" folder in "BlinkFileProvider" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				BlinkLogging/BlinkLogging.swift,
@@ -1260,7 +1266,7 @@
 			);
 			target = BD9513E02B4F5A7A00A7BEBE /* BlinkFileProvider */;
 		};
-		BDEC85862E839B280096BF4C /* PBXFileSystemSynchronizedBuildFileExceptionSet */ = {
+		BDEC85862E839B280096BF4C /* Exceptions for "Common" folder in "BlinkTests" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				BlinkLogging/BlinkLogging.swift,
@@ -1271,7 +1277,21 @@
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		BDEC856B2E8397520096BF4C /* Common */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (BDEC85792E8399960096BF4C /* PBXFileSystemSynchronizedBuildFileExceptionSet */, BDEC85862E839B280096BF4C /* PBXFileSystemSynchronizedBuildFileExceptionSet */, BDEC85752E8398940096BF4C /* PBXFileSystemSynchronizedBuildFileExceptionSet */, BDEC857A2E8399960096BF4C /* PBXFileSystemSynchronizedBuildFileExceptionSet */, ); explicitFileTypes = {}; explicitFolders = (); path = Common; sourceTree = "<group>"; };
+		BDEC856B2E8397520096BF4C /* Common */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				BDEC85792E8399960096BF4C /* Exceptions for "Common" folder in "Blink" target */,
+				BDEC85862E839B280096BF4C /* Exceptions for "Common" folder in "BlinkTests" target */,
+				BDEC85752E8398940096BF4C /* Exceptions for "Common" folder in "BlinkCode" target */,
+				BDEC857A2E8399960096BF4C /* Exceptions for "Common" folder in "BlinkFileProvider" target */,
+			);
+			explicitFileTypes = {
+			};
+			explicitFolders = (
+			);
+			path = Common;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -1510,6 +1530,7 @@
 				D2ECBF4829645814004E95C4 /* BuildApi.swift */,
 				D231F5082A54479400ED82B0 /* BlinkMenu.h */,
 				D231F5062A54478800ED82B0 /* BlinkMenu.m */,
+				BEB400B16AC2CC47E04DAC9C /* TerminalControl */,
 			);
 			path = Blink;
 			sourceTree = "<group>";
@@ -1952,6 +1973,17 @@
 				BDF40FE92C14A6CE00DF41C1 /* AgentSettingsView.swift */,
 			);
 			path = AgentSettings;
+			sourceTree = "<group>";
+		};
+		BEB400B16AC2CC47E04DAC9C /* TerminalControl */ = {
+			isa = PBXGroup;
+			children = (
+				2AE1BE8456855CC4B8C9B193 /* CommandHistoryStore.swift */,
+				E8E504ABC1A83687C11E9EBA /* TerminalToolDrawerView.swift */,
+				FB9A6D734B7C9D7917F82EE1 /* PasteModeView.swift */,
+			);
+			name = TerminalControl;
+			path = TerminalControl;
 			sourceTree = "<group>";
 		};
 		C989E53B1D6CC488003E0079 /* BKHosts */ = {
@@ -2546,8 +2578,6 @@
 				07FABC4B25C9B08100E1CC2C /* PBXTargetDependency */,
 			);
 			name = SSH;
-			packageProductDependencies = (
-			);
 			productName = SSH;
 			productReference = 07FABB8425C9AEC000E1CC2C /* SSH.framework */;
 			productType = "com.apple.product-type.framework";
@@ -2622,8 +2652,6 @@
 				BD9514232B4F600800A7BEBE /* PBXTargetDependency */,
 			);
 			name = BlinkFileProviderExtension;
-			packageProductDependencies = (
-			);
 			productName = BlinkFileProviderExtension;
 			productReference = 98271250262E4BDB00F883FA /* BlinkFileProviderExtension.appex */;
 			productType = "com.apple.product-type.app-extension";
@@ -3010,7 +3038,7 @@
 				D22278062A26216900D4C708 /* XCRemoteSwiftPackageReference "treesitterlanguages" */,
 				D222780D2A26217A00D4C708 /* XCRemoteSwiftPackageReference "Runestone" */,
 				BD792A4D2A3BDAAA009EE35F /* XCRemoteSwiftPackageReference "ZIPFoundation" */,
-				BD4DBAF82CADA82700538194 /* XCRemoteSwiftPackageReference "SQLite" */,
+				BD4DBAF82CADA82700538194 /* XCRemoteSwiftPackageReference "SQLite.swift" */,
 				BDA35C972D7F4955004CD75C /* XCRemoteSwiftPackageReference "ConfettiSwiftUI" */,
 			);
 			productRefGroup = EA0BA18C1C0CC57B00719C1A /* Products */;
@@ -3673,6 +3701,9 @@
 				D241CBE6230562E9003D64A5 /* KBSizes.swift in Sources */,
 				D241CBD023040734003D64A5 /* KBKeyViewFlexible.swift in Sources */,
 				D22278002A26204900D4C708 /* Accumulators.swift in Sources */,
+				BC8BE29F571FE251119F66D6 /* CommandHistoryStore.swift in Sources */,
+				CDADD0F87F9D31CD46AFB3DF /* TerminalToolDrawerView.swift in Sources */,
+				E9DF095BC3F04C0B15016764 /* PasteModeView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -5572,7 +5603,7 @@
 				version = 0.5.1;
 			};
 		};
-		BD4DBAF82CADA82700538194 /* XCRemoteSwiftPackageReference "SQLite" */ = {
+		BD4DBAF82CADA82700538194 /* XCRemoteSwiftPackageReference "SQLite.swift" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/stephencelis/SQLite.swift";
 			requirement = {
@@ -5662,7 +5693,7 @@
 		};
 		BD4DBAF92CADA82700538194 /* SQLite */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = BD4DBAF82CADA82700538194 /* XCRemoteSwiftPackageReference "SQLite" */;
+			package = BD4DBAF82CADA82700538194 /* XCRemoteSwiftPackageReference "SQLite.swift" */;
 			productName = SQLite;
 		};
 		BD792A4E2A3BDAAA009EE35F /* ZIPFoundation */ = {

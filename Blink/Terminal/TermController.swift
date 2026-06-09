@@ -194,6 +194,7 @@ class TermController: UIViewController {
   @objc var termView: TermView { _termView }
 
   private var _sessionPayload: TermSessionPayload? = nil
+  var sessionPayload: TermSessionPayload? { _sessionPayload }
   private var _session: Session? { _sessionPayload?.session }
 
   required init(meta: SessionMeta? = nil) {

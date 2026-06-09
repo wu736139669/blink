@@ -88,6 +88,8 @@ class SpaceController: UIViewController {
   private var _terminalToolBottomInset: CGFloat {
     _terminalToolDrawerVisible ? _terminalToolDrawerHeight + 8 : 0
   }
+  private var _sessionBarFadeTimer: Timer?
+  private var _sessionBarVisible = true
 
   static let sessionsChangedNotification = NSNotification.Name("BlinkSessionsChanged")
 
@@ -328,17 +330,43 @@ class SpaceController: UIViewController {
     ])
     host.didMove(toParent: self)
     _sessionBarHost = host
+    let tap = UITapGestureRecognizer(target: self, action: #selector(_sessionBarTapped))
+    host.view.addGestureRecognizer(tap)
     _refreshSessionBar()
   }
 
-  private func _makeSessionBarView() -> TerminalSessionBarView {
+  @objc private func _sessionBarTapped() {
+    _revealSessionBar()
+  }
+
+  private func _sessionStatus(for key: UUID) -> SessionConnectionStatus {
+    guard let ctrl: TermController = SessionRegistry.shared.sessionFromIndexWith(key: key) else {
+      return .disconnected
+    }
+    guard ctrl.termView.rows > 0 || ctrl.termView.cols > 0 else {
+      return .connecting
+    }
+    guard let payload = SessionRegistry.shared.archivedPayload(forKey: key) as? MCPSessionPayload ?? (ctrl.sessionPayload as? MCPSessionPayload) else {
+      return .local
+    }
+    guard let cmd = payload.initialCommand?.trimmingCharacters(in: .whitespacesAndNewlines), !cmd.isEmpty else {
+      return .local
+    }
+    if cmd.hasPrefix("mosh") { return .moshActive }
+    if cmd.hasPrefix("ssh") { return .sshConnected }
+    return .local
+  }
+
+  private func _makeSessionBarView(dimmed: Bool = false) -> TerminalSessionBarView {
     let currentKey = _currentKey
     let items = _sessionList().map {
-      TerminalSessionBarItem(key: $0.key, title: $0.title, isCurrent: $0.key == currentKey)
+      TerminalSessionBarItem(key: $0.key, title: $0.title, status: _sessionStatus(for: $0.key), isCurrent: $0.key == currentKey)
     }
     return TerminalSessionBarView(
       items: items,
+      dimmed: dimmed,
       onSelect: { [weak self] key in
+        self?._revealSessionBar()
         self?._moveToShell(key: key)
       },
       onClose: { [weak self] key in
@@ -347,14 +375,52 @@ class SpaceController: UIViewController {
     )
   }
 
+  private func _revealSessionBar() {
+    _sessionBarFadeTimer?.invalidate()
+    _sessionBarFadeTimer = nil
+    guard let host = _sessionBarHost, !_sessionBarVisible else { return }
+    _sessionBarVisible = true
+    host.rootView = _makeSessionBarView(dimmed: false)
+    UIView.animate(withDuration: 0.2) {
+      host.view.alpha = 1
+    }
+    if _viewportsKeys.count == 1 {
+      _scheduleSessionBarFade()
+    }
+  }
+
+  private func _scheduleSessionBarFade() {
+    _sessionBarFadeTimer?.invalidate()
+    guard _viewportsKeys.count == 1 else { return }
+    // Don't auto-fade if current session is disconnected or connecting
+    if let key = _currentKey, case .disconnected = _sessionStatus(for: key) { return }
+    if let key = _currentKey, case .connecting = _sessionStatus(for: key) { return }
+    _sessionBarFadeTimer = Timer.scheduledTimer(withTimeInterval: 3.0, repeats: false) { [weak self] _ in
+      guard let self, self._viewportsKeys.count == 1 else { return }
+      _sessionBarVisible = false
+      guard let host = self._sessionBarHost else { return }
+      host.rootView = self._makeSessionBarView(dimmed: true)
+      UIView.animate(withDuration: 0.35) {
+        host.view.alpha = 0.18
+      }
+    }
+  }
+
   private func _refreshSessionBar() {
     guard let host = _sessionBarHost else {
       return
     }
-    let visible = _viewportsKeys.count > 1
-    host.rootView = _makeSessionBarView()
+    let visible = !_viewportsKeys.isEmpty
+    _sessionBarVisible = visible
+    host.rootView = _makeSessionBarView(dimmed: false)
     host.view.isHidden = !visible
+    host.view.alpha = 1
+    _sessionBarFadeTimer?.invalidate()
+    _sessionBarFadeTimer = nil
     _updateTerminalChromeInsets()
+    if visible && _viewportsKeys.count == 1 {
+      _scheduleSessionBarFade()
+    }
     if isViewLoaded {
       view.setNeedsLayout()
     }
@@ -467,12 +533,20 @@ class SpaceController: UIViewController {
       input?.reportPress(modifiers, keyId: keyCode.id)
     case .text(let text):
       currentTerm()?.termView.paste(text)
+      CommandHistoryStore.shared.record(text)
     case .pasteClipboard:
       currentTerm()?.termView.paste(nil)
+    case .runCommand(let text):
+      currentTerm()?.termView.paste(text + "\r")
+      CommandHistoryStore.shared.record(text)
+    case .showPasteMode:
+      hideTerminalTools(animated: true)
+      showPasteMode()
     }
   }
   
   deinit {
+    _sessionBarFadeTimer?.invalidate()
     NotificationCenter.default.removeObserver(self)
   }
 
@@ -595,6 +669,16 @@ Please go to your subscriptions and cancel one of them!
 
     nc.addObserver(self, selector: #selector(_onSuggestionTap(_:)),
                    name: NSNotification.Name("BlinkSuggestionTapped"), object: nil)
+
+    nc.addObserver(self, selector: #selector(_keyboardWillShow),
+                   name: UIResponder.keyboardWillShowNotification, object: nil)
+  }
+
+  @objc private func _keyboardWillShow() {
+    // Hide tool drawer when keyboard appears — they are mutually exclusive per design
+    if _terminalToolDrawerVisible {
+      hideTerminalTools(animated: false)
+    }
   }
 
   @objc private func _onSuggestionTap(_ n: Notification) {
@@ -745,6 +829,7 @@ Please go to your subscriptions and cancel one of them!
     }
     _notifySessionsChanged()
     _refreshSessionBar()
+    _revealSessionBar()
 
     _viewportsController.setViewControllers([term], direction: .forward, animated: animated) { (didComplete) in
       self._displayHUD()
@@ -1139,6 +1224,24 @@ extension SpaceController {
     }
   }
   
+  @objc func showPasteMode() {
+    hideTerminalTools(animated: false)
+    let pasteView = PasteModeView(
+      onInsert: { [weak self] text in
+        self?.currentTerm()?.termView.paste(text)
+      },
+      onRun: { [weak self] text in
+        self?.currentTerm()?.termView.paste(text + "\r")
+      }
+    )
+    let host = UIHostingController(rootView: pasteView)
+    if let sheet = host.sheetPresentationController {
+      sheet.detents = [.medium(), .large()]
+      sheet.prefersGrabberVisible = true
+    }
+    present(host, animated: true)
+  }
+
   @objc func focusOnShellAction() {
     KBTracker.shared.input?.reset()
     _focusOnShell()
@@ -1535,6 +1638,7 @@ extension SpaceController {
     }
 
     hideTerminalTools(animated: false)
+    KBTracker.shared.input?.resetTerminalControlState()
     
     let term: TermController = SessionRegistry.shared[key]
     let direction: UIPageViewController.NavigationDirection = currentIdx < idx ? .forward : .reverse
@@ -1544,6 +1648,7 @@ extension SpaceController {
       term.resumeIfNeeded()
       self._currentKey = term.meta.key
       self._refreshSessionBar()
+      self._revealSessionBar()
       self._displayHUD()
       self._attachInputToCurrentTerm()
       self._spaceControllerAnimating = false
@@ -1645,216 +1750,38 @@ extension SpaceController: SnippetContext {
 
 }
 
-private enum TerminalToolAction {
-  case hex(String)
-  case key(KeyCode, UIKeyModifierFlags)
-  case text(String)
-  case pasteClipboard
-}
+enum SessionConnectionStatus {
+  case local
+  case sshConnected
+  case moshActive
+  case connecting
+  case disconnected
 
-private enum TerminalToolTab: String, CaseIterable, Identifiable {
-  case keys = "Keys"
-  case symbols = "Symbols"
-
-  var id: String { rawValue }
-}
-
-private struct TerminalToolItem: Identifiable {
-  let id: String
-  let title: String
-  let icon: String?
-  let action: TerminalToolAction
-  let isProminent: Bool
-
-  init(_ title: String, icon: String? = nil, action: TerminalToolAction, isProminent: Bool = false) {
-    self.id = title
-    self.title = title
-    self.icon = icon
-    self.action = action
-    self.isProminent = isProminent
-  }
-}
-
-private struct TerminalToolDrawerView: View {
-  @State private var selectedTab: TerminalToolTab = .keys
-  let onAction: (TerminalToolAction) -> Void
-  let onClose: () -> Void
-  let onKeyboard: () -> Void
-
-  private var items: [TerminalToolItem] {
-    selectedTab == .keys ? Self.keyItems : Self.symbolItems
-  }
-
-  var body: some View {
-    VStack(spacing: 0) {
-      HStack(spacing: 8) {
-        Picker("Mode", selection: $selectedTab) {
-          ForEach(TerminalToolTab.allCases) { tab in
-            Text(tab.rawValue).tag(tab)
-          }
-        }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .frame(maxWidth: 220)
-
-        Spacer(minLength: 8)
-
-        TerminalToolChromeButton(icon: "keyboard", accessibilityLabel: "Keyboard", action: onKeyboard)
-        TerminalToolChromeButton(icon: "xmark", accessibilityLabel: "Close", action: onClose)
-      }
-      .padding(.horizontal, 12)
-      .padding(.top, 10)
-      .padding(.bottom, 8)
-
-      ScrollView(.vertical, showsIndicators: false) {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 56), spacing: 8)], spacing: 8) {
-          ForEach(items) { item in
-            TerminalToolItemButton(item: item) {
-              onAction(item.action)
-            }
-          }
-        }
-        .padding(.horizontal, 12)
-        .padding(.bottom, 12)
-      }
-    }
-    .frame(maxWidth: .infinity, maxHeight: .infinity)
-    .background(.regularMaterial)
-    .overlay(alignment: .top) {
-      Divider()
+  var dotColor: Color {
+    switch self {
+    case .local: return .secondary.opacity(0.55)
+    case .sshConnected: return .green
+    case .moshActive: return Color(red: 0.2, green: 0.7, blue: 0.9)
+    case .connecting: return .orange
+    case .disconnected: return .red
     }
   }
 
-  private static let keyItems: [TerminalToolItem] = [
-    TerminalToolItem("^C", action: .hex("03"), isProminent: true),
-    TerminalToolItem("^D", action: .hex("04")),
-    TerminalToolItem("^Z", action: .hex("1A")),
-    TerminalToolItem("^L", action: .hex("0C")),
-    TerminalToolItem("^A", action: .hex("01")),
-    TerminalToolItem("^E", action: .hex("05")),
-    TerminalToolItem("^U", action: .hex("15")),
-    TerminalToolItem("^K", action: .hex("0B")),
-    TerminalToolItem("^W", action: .hex("17")),
-    TerminalToolItem("^R", action: .hex("12")),
-    TerminalToolItem("^S", action: .hex("13")),
-    TerminalToolItem("^Q", action: .hex("11")),
-    TerminalToolItem("Home", action: .key(.home, [])),
-    TerminalToolItem("End", action: .key(.end, [])),
-    TerminalToolItem("PgUp", action: .key(.pageUp, [])),
-    TerminalToolItem("PgDn", action: .key(.pageDown, [])),
-    TerminalToolItem("F1", action: .key(.f1, [])),
-    TerminalToolItem("F2", action: .key(.f2, [])),
-    TerminalToolItem("F3", action: .key(.f3, [])),
-    TerminalToolItem("F4", action: .key(.f4, [])),
-    TerminalToolItem("F5", action: .key(.f5, [])),
-    TerminalToolItem("F6", action: .key(.f6, [])),
-    TerminalToolItem("F7", action: .key(.f7, [])),
-    TerminalToolItem("F8", action: .key(.f8, [])),
-    TerminalToolItem("F9", action: .key(.f9, [])),
-    TerminalToolItem("F10", action: .key(.f10, [])),
-    TerminalToolItem("F11", action: .key(.f11, [])),
-    TerminalToolItem("F12", action: .key(.f12, [])),
-    TerminalToolItem("paste", icon: "doc.on.clipboard", action: .pasteClipboard)
-  ]
-
-  private static let symbolItems: [TerminalToolItem] = [
-    TerminalToolItem("/", action: .text("/")),
-    TerminalToolItem("\\", action: .text("\\")),
-    TerminalToolItem("|", action: .text("|")),
-    TerminalToolItem("~", action: .text("~")),
-    TerminalToolItem("`", action: .text("`")),
-    TerminalToolItem("-", action: .text("-")),
-    TerminalToolItem("_", action: .text("_")),
-    TerminalToolItem("=", action: .text("=")),
-    TerminalToolItem("+", action: .text("+")),
-    TerminalToolItem(":", action: .text(":")),
-    TerminalToolItem(";", action: .text(";")),
-    TerminalToolItem("'", action: .text("'")),
-    TerminalToolItem("\"", action: .text("\"")),
-    TerminalToolItem("!", action: .text("!")),
-    TerminalToolItem("?", action: .text("?")),
-    TerminalToolItem("*", action: .text("*")),
-    TerminalToolItem("$", action: .text("$")),
-    TerminalToolItem("#", action: .text("#")),
-    TerminalToolItem("%", action: .text("%")),
-    TerminalToolItem("^", action: .text("^")),
-    TerminalToolItem("&", action: .text("&")),
-    TerminalToolItem("<", action: .text("<")),
-    TerminalToolItem(">", action: .text(">")),
-    TerminalToolItem("(", action: .text("(")),
-    TerminalToolItem(")", action: .text(")")),
-    TerminalToolItem("[", action: .text("[")),
-    TerminalToolItem("]", action: .text("]")),
-    TerminalToolItem("{", action: .text("{")),
-    TerminalToolItem("}", action: .text("}"))
-  ]
-}
-
-private struct TerminalToolChromeButton: View {
-  let icon: String
-  let accessibilityLabel: String
-  let action: () -> Void
-
-  var body: some View {
-    Button(action: action) {
-      Image(systemName: icon)
-        .font(.system(size: 15, weight: .semibold))
-        .frame(width: 36, height: 32)
+  var label: String {
+    switch self {
+    case .local: return "local"
+    case .sshConnected: return "ssh"
+    case .moshActive: return "mosh"
+    case .connecting: return "connecting"
+    case .disconnected: return "disconnected"
     }
-    .buttonStyle(TerminalToolButtonStyle())
-    .accessibilityLabel(accessibilityLabel)
-  }
-}
-
-private struct TerminalToolItemButton: View {
-  let item: TerminalToolItem
-  let action: () -> Void
-
-  var body: some View {
-    Button(action: action) {
-      HStack(spacing: 5) {
-        if let icon = item.icon {
-          Image(systemName: icon)
-            .font(.system(size: 12, weight: .semibold))
-        }
-        Text(item.title)
-          .font(.system(size: 13, weight: .semibold))
-          .lineLimit(1)
-          .minimumScaleFactor(0.72)
-      }
-      .frame(maxWidth: .infinity)
-      .frame(height: 36)
-      .padding(.horizontal, 8)
-    }
-    .buttonStyle(TerminalToolButtonStyle(isProminent: item.isProminent))
-    .accessibilityLabel(item.title)
-  }
-}
-
-private struct TerminalToolButtonStyle: ButtonStyle {
-  var isProminent: Bool = false
-
-  func makeBody(configuration: Configuration) -> some View {
-    configuration.label
-      .foregroundColor(isProminent ? Color(uiColor: UIColor.blinkTint) : Color(.label))
-      .background(
-        RoundedRectangle(cornerRadius: 8, style: .continuous)
-          .fill(_backgroundColor(configuration.isPressed))
-      )
-      .opacity(configuration.isPressed ? 0.72 : 1)
-  }
-
-  private func _backgroundColor(_ isPressed: Bool) -> Color {
-    if isProminent {
-      return Color(uiColor: UIColor.blinkTint).opacity(isPressed ? 0.24 : 0.16)
-    }
-    return Color(.secondarySystemFill).opacity(isPressed ? 0.82 : 1)
   }
 }
 
 private struct TerminalSessionBarItem: Identifiable {
   let key: UUID
   let title: String
+  let status: SessionConnectionStatus
   let isCurrent: Bool
 
   var id: UUID { key }
@@ -1862,11 +1789,53 @@ private struct TerminalSessionBarItem: Identifiable {
 
 private struct TerminalSessionBarView: View {
   let items: [TerminalSessionBarItem]
+  let dimmed: Bool
   let onSelect: (UUID) -> Void
   let onClose: (UUID) -> Void
 
+  init(items: [TerminalSessionBarItem], dimmed: Bool = false, onSelect: @escaping (UUID) -> Void, onClose: @escaping (UUID) -> Void) {
+    self.items = items
+    self.dimmed = dimmed
+    self.onSelect = onSelect
+    self.onClose = onClose
+  }
+
   var body: some View {
-    if items.count > 1 {
+    if items.isEmpty {
+      EmptyView()
+    } else if items.count == 1, let item = items.first {
+      HStack(spacing: 6) {
+        Circle()
+          .fill(item.status.dotColor)
+          .frame(width: 7, height: 7)
+        Text(item.title)
+          .font(.system(size: 13, weight: .semibold, design: .monospaced))
+          .lineLimit(1)
+        if !dimmed {
+          Text(item.status.label)
+            .font(.system(size: 9, weight: .medium))
+            .foregroundColor(.secondary)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 2)
+            .background(Color.secondary.opacity(0.12), in: Capsule())
+        }
+      }
+      .foregroundColor(dimmed ? .secondary.opacity(0.7) : .primary)
+      .padding(.horizontal, 10)
+      .frame(height: 32)
+      .background(
+        Color.accentColor.opacity(dimmed ? 0.06 : 0.16),
+        in: Capsule()
+      )
+      .onTapGesture { onSelect(item.key) }
+      .contextMenu {
+        Button(role: .destructive) {
+          onClose(item.key)
+        } label: {
+          Label("Close Session", systemImage: "xmark.circle")
+        }
+      }
+    } else {
       ScrollView(.horizontal, showsIndicators: false) {
         HStack(spacing: 8) {
           ForEach(items) { item in
@@ -1875,7 +1844,7 @@ private struct TerminalSessionBarView: View {
             } label: {
               HStack(spacing: 6) {
                 Circle()
-                  .fill(item.isCurrent ? Color.green : Color.secondary.opacity(0.55))
+                  .fill(item.status.dotColor)
                   .frame(width: 7, height: 7)
                 Text(item.title)
                   .font(.system(size: 13, weight: item.isCurrent ? .semibold : .medium, design: .monospaced))
@@ -1904,8 +1873,6 @@ private struct TerminalSessionBarView: View {
       .frame(maxWidth: .infinity, alignment: .leading)
       .background(.regularMaterial, in: Capsule())
       .shadow(color: Color.black.opacity(0.18), radius: 14, x: 0, y: 6)
-    } else {
-      EmptyView()
     }
   }
 }
