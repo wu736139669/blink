@@ -193,8 +193,13 @@ extension KBAccessoryView: UIInputViewAudioFeedback {
 
 private struct TerminalControlPanelView: View {
   @ObservedObject var model: SuggestionModel
+  @AppStorage(BlinkAppSkin.storageKey) private var appSkin = BlinkAppSkin.system.rawValue
   var onAction: ((TerminalAccessoryAction) -> Void)?
   var onDismissKeyboard: (() -> Void)?
+
+  private var isPixel: Bool {
+    BlinkAppSkin(rawValue: appSkin)?.isPixel == true
+  }
 
   var body: some View {
     HStack(spacing: 8) {
@@ -205,6 +210,7 @@ private struct TerminalControlPanelView: View {
               item: item,
               isActive: model.isActive(item),
               fillsWidth: false,
+              isPixel: isPixel,
               action: { _perform(item) }
             )
           }
@@ -212,17 +218,30 @@ private struct TerminalControlPanelView: View {
         .padding(.trailing, 2)
       }
 
+      Button(action: { onAction?(.showTools) }) {
+        Image(systemName: "slider.horizontal.3")
+          .font(.system(size: 16, weight: .semibold))
+          .frame(width: 38, height: 34)
+      }
+      .buttonStyle(TerminalControlButtonStyle(isProminent: true, isPixel: isPixel))
+      .accessibilityLabel("Tools")
+
       Button(action: { onDismissKeyboard?() }) {
         Image(systemName: "keyboard.chevron.compact.down")
           .font(.system(size: 16, weight: .semibold))
           .frame(width: 38, height: 34)
       }
-      .buttonStyle(TerminalControlButtonStyle())
+      .buttonStyle(TerminalControlButtonStyle(isPixel: isPixel))
     }
     .padding(.horizontal, 8)
     .padding(.vertical, 6)
     .frame(height: model.panelHeight)
-    .background(Color(.secondarySystemBackground).opacity(0.92))
+    .background(isPixel ? PixelSkin.panelColor.opacity(0.96) : Color(.secondarySystemBackground).opacity(0.92))
+    .overlay(alignment: .top) {
+      Rectangle()
+        .fill(isPixel ? PixelSkin.borderColor : Color.clear)
+        .frame(height: 1)
+    }
   }
 
   private func _perform(_ item: SuggestionItem) {
@@ -236,6 +255,7 @@ private struct TerminalControlButton: View {
   let item: SuggestionItem
   let isActive: Bool
   let fillsWidth: Bool
+  let isPixel: Bool
   let action: () -> Void
 
   var body: some View {
@@ -257,44 +277,61 @@ private struct TerminalControlButton: View {
       .frame(height: item.isCompact ? 32 : 38)
       .padding(.horizontal, item.isCompact ? 7 : 10)
     }
-    .buttonStyle(TerminalControlButtonStyle(isActive: isActive, isProminent: item.isProminent))
+    .buttonStyle(TerminalControlButtonStyle(isActive: isActive, isProminent: item.isProminent, isPixel: isPixel))
   }
 }
 
 private struct TerminalControlButtonStyle: ButtonStyle {
   var isActive: Bool = false
   var isProminent: Bool = false
+  var isPixel: Bool = false
 
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
       .foregroundColor(_foregroundColor)
       .background(
-        RoundedRectangle(cornerRadius: 8, style: .continuous)
+        RoundedRectangle(cornerRadius: isPixel ? PixelSkin.cornerRadius : 8, style: .continuous)
           .fill(_backgroundColor(configuration.isPressed))
       )
       .overlay(
-        RoundedRectangle(cornerRadius: 8, style: .continuous)
-          .stroke(_borderColor, lineWidth: isActive ? 1 : 0)
+        RoundedRectangle(cornerRadius: isPixel ? PixelSkin.cornerRadius : 8, style: .continuous)
+          .stroke(_borderColor, lineWidth: isPixel || isActive ? 1 : 0)
       )
       .opacity(configuration.isPressed ? 0.72 : 1)
   }
 
   private var _foregroundColor: Color {
+    if isPixel {
+      if isActive || isProminent { return PixelSkin.accentColor }
+      return PixelSkin.textColor
+    }
     if isActive || isProminent {
       return Color(uiColor: UIColor.blinkTint)
     }
-    return Color(.secondaryLabel)
+    return Color(.label).opacity(0.72)
   }
 
   private var _borderColor: Color {
-    Color(uiColor: UIColor.blinkTint).opacity(0.55)
+    if isPixel {
+      return isActive || isProminent ? PixelSkin.accentColor.opacity(0.7) : PixelSkin.borderColor
+    }
+    return Color(uiColor: UIColor.blinkTint).opacity(isActive ? 0.5 : 0)
   }
 
   private func _backgroundColor(_ isPressed: Bool) -> Color {
-    if isActive || isProminent {
-      return Color(uiColor: UIColor.blinkTint).opacity(isPressed ? 0.24 : 0.16)
+    if isPixel {
+      if isActive || isProminent {
+        return PixelSkin.accentColor.opacity(isPressed ? 0.18 : 0.10)
+      }
+      return PixelSkin.elevatedColor.opacity(isPressed ? 0.86 : 0.62)
     }
-    return Color(.tertiarySystemFill).opacity(isPressed ? 0.72 : 1)
+    if isActive {
+      return Color(uiColor: UIColor.blinkTint).opacity(isPressed ? 0.18 : 0.10)
+    }
+    if isProminent {
+      return Color(uiColor: UIColor.blinkTint).opacity(isPressed ? 0.12 : 0.06)
+    }
+    return Color(.tertiarySystemFill).opacity(isPressed ? 0.52 : 0.18)
   }
 }
 
@@ -358,7 +395,6 @@ class SuggestionModel: ObservableObject {
       SuggestionItem(id: "right", label: "", icon: "arrowtriangle.right.fill", action: .press(.right, "ArrowRight"), isCompact: true),
       SuggestionItem(label: "^C", action: .controlHex("03"), isCompact: true, isProminent: true),
       SuggestionItem(label: "paste", action: .paste, isCompact: true),
-      SuggestionItem(id: "tools", label: "", icon: "slider.horizontal.3", action: .showTools, isCompact: true),
     ]
   }
 

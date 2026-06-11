@@ -1792,6 +1792,11 @@ private struct TerminalSessionBarView: View {
   let dimmed: Bool
   let onSelect: (UUID) -> Void
   let onClose: (UUID) -> Void
+  @AppStorage(BlinkAppSkin.storageKey) private var appSkin = BlinkAppSkin.system.rawValue
+
+  private var isPixel: Bool {
+    BlinkAppSkin(rawValue: appSkin)?.isPixel == true
+  }
 
   init(items: [TerminalSessionBarItem], dimmed: Bool = false, onSelect: @escaping (UUID) -> Void, onClose: @escaping (UUID) -> Void) {
     self.items = items
@@ -1820,12 +1825,16 @@ private struct TerminalSessionBarView: View {
             .background(Color.secondary.opacity(0.12), in: Capsule())
         }
       }
-      .foregroundColor(dimmed ? .secondary.opacity(0.7) : .primary)
+      .foregroundColor(dimmed ? (isPixel ? PixelSkin.secondaryTextColor.opacity(0.7) : .secondary.opacity(0.7)) : (isPixel ? PixelSkin.textColor : .primary))
       .padding(.horizontal, 10)
       .frame(height: 32)
       .background(
-        Color.accentColor.opacity(dimmed ? 0.06 : 0.16),
-        in: Capsule()
+        isPixel ? PixelSkin.elevatedColor.opacity(dimmed ? 0.35 : 0.88) : Color.accentColor.opacity(dimmed ? 0.06 : 0.16),
+        in: RoundedRectangle(cornerRadius: isPixel ? PixelSkin.cornerRadius : 16, style: .continuous)
+      )
+      .overlay(
+        RoundedRectangle(cornerRadius: isPixel ? PixelSkin.cornerRadius : 16, style: .continuous)
+          .stroke(isPixel ? PixelSkin.borderColor : Color.clear, lineWidth: isPixel ? 1 : 0)
       )
       .onTapGesture { onSelect(item.key) }
       .contextMenu {
@@ -1850,12 +1859,18 @@ private struct TerminalSessionBarView: View {
                   .font(.system(size: 13, weight: item.isCurrent ? .semibold : .medium, design: .monospaced))
                   .lineLimit(1)
               }
-              .foregroundColor(item.isCurrent ? .primary : .secondary)
+              .foregroundColor(item.isCurrent ? (isPixel ? PixelSkin.textColor : .primary) : (isPixel ? PixelSkin.secondaryTextColor : .secondary))
               .padding(.horizontal, 10)
               .frame(height: 32)
               .background(
-                item.isCurrent ? Color.accentColor.opacity(0.16) : Color.secondary.opacity(0.10),
-                in: Capsule()
+                item.isCurrent
+                  ? (isPixel ? PixelSkin.elevatedColor : Color.accentColor.opacity(0.16))
+                  : (isPixel ? PixelSkin.panelColor.opacity(0.82) : Color.secondary.opacity(0.10)),
+                in: RoundedRectangle(cornerRadius: isPixel ? PixelSkin.cornerRadius : 16, style: .continuous)
+              )
+              .overlay(
+                RoundedRectangle(cornerRadius: isPixel ? PixelSkin.cornerRadius : 16, style: .continuous)
+                  .stroke(isPixel && item.isCurrent ? PixelSkin.accentColor.opacity(0.55) : Color.clear, lineWidth: isPixel ? 1 : 0)
               )
             }
             .buttonStyle(PlainButtonStyle())
@@ -1871,8 +1886,15 @@ private struct TerminalSessionBarView: View {
       }
       .padding(.horizontal, 8)
       .frame(maxWidth: .infinity, alignment: .leading)
-      .background(.regularMaterial, in: Capsule())
-      .shadow(color: Color.black.opacity(0.18), radius: 14, x: 0, y: 6)
+      .background(
+        isPixel ? PixelSkin.panelColor.opacity(0.96) : Color(.secondarySystemBackground).opacity(0.88),
+        in: RoundedRectangle(cornerRadius: isPixel ? PixelSkin.cornerRadius : 18, style: .continuous)
+      )
+      .overlay(
+        RoundedRectangle(cornerRadius: isPixel ? PixelSkin.cornerRadius : 18, style: .continuous)
+          .stroke(isPixel ? PixelSkin.borderColor : Color.clear, lineWidth: isPixel ? 1 : 0)
+      )
+      .shadow(color: Color.black.opacity(isPixel ? 0.32 : 0.18), radius: isPixel ? 0 : 14, x: 0, y: isPixel ? 0 : 6)
     }
   }
 }

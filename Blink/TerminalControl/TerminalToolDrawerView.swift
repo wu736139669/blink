@@ -42,10 +42,15 @@ struct TerminalToolDrawerView: View {
   @State private var selectedTab: TerminalToolTab = .keys
   @StateObject private var snippetsVM = ToolSnippetsViewModel()
   @StateObject private var historyStore = CommandHistoryStore.shared
+  @AppStorage(BlinkAppSkin.storageKey) private var appSkin = BlinkAppSkin.system.rawValue
 
   let onAction: (TerminalToolAction) -> Void
   let onClose: () -> Void
   let onKeyboard: () -> Void
+
+  private var isPixel: Bool {
+    BlinkAppSkin(rawValue: appSkin)?.isPixel == true
+  }
 
   var body: some View {
     VStack(spacing: 0) {
@@ -82,10 +87,22 @@ struct TerminalToolDrawerView: View {
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
-    .background(.regularMaterial)
-    .overlay(alignment: .top) {
-      Divider()
+    .background {
+      if isPixel {
+        ZStack {
+          PixelSkinCanvas()
+          PixelSkin.panelColor.opacity(0.72)
+        }
+      } else {
+        Color.clear.background(.regularMaterial)
+      }
     }
+    .overlay(alignment: .top) {
+      Rectangle()
+        .fill(isPixel ? PixelSkin.borderColor : Color(.separator))
+        .frame(height: 1)
+    }
+    .foregroundColor(isPixel ? PixelSkin.textColor : Color.primary)
     .onAppear { snippetsVM.load() }
   }
 
@@ -402,6 +419,11 @@ struct TerminalToolChromeButton: View {
 struct TerminalToolItemButton: View {
   let item: TerminalToolItem
   let action: () -> Void
+  @AppStorage(BlinkAppSkin.storageKey) private var appSkin = BlinkAppSkin.system.rawValue
+
+  private var isPixel: Bool {
+    BlinkAppSkin(rawValue: appSkin)?.isPixel == true
+  }
 
   var body: some View {
     Button(action: action) {
@@ -419,25 +441,43 @@ struct TerminalToolItemButton: View {
       .frame(height: 36)
       .padding(.horizontal, 8)
     }
-    .buttonStyle(TerminalToolButtonStyle(isProminent: item.isProminent))
+    .buttonStyle(TerminalToolButtonStyle(isProminent: item.isProminent, isPixel: isPixel))
     .accessibilityLabel(item.title)
   }
 }
 
 struct TerminalToolButtonStyle: ButtonStyle {
   var isProminent: Bool = false
+  var isPixel: Bool = false
 
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
-      .foregroundColor(isProminent ? Color(uiColor: UIColor.blinkTint) : Color(.label))
+      .foregroundColor(_foregroundColor)
       .background(
-        RoundedRectangle(cornerRadius: 8, style: .continuous)
+        RoundedRectangle(cornerRadius: isPixel ? PixelSkin.cornerRadius : 8, style: .continuous)
           .fill(_backgroundColor(configuration.isPressed))
+      )
+      .overlay(
+        RoundedRectangle(cornerRadius: isPixel ? PixelSkin.cornerRadius : 8, style: .continuous)
+          .stroke(isPixel ? PixelSkin.borderColor : Color.clear, lineWidth: isPixel ? 1 : 0)
       )
       .opacity(configuration.isPressed ? 0.72 : 1)
   }
 
+  private var _foregroundColor: Color {
+    if isPixel {
+      return isProminent ? PixelSkin.accentColor : PixelSkin.textColor
+    }
+    return isProminent ? Color(uiColor: UIColor.blinkTint) : Color(.label)
+  }
+
   private func _backgroundColor(_ isPressed: Bool) -> Color {
+    if isPixel {
+      if isProminent {
+        return PixelSkin.accentColor.opacity(isPressed ? 0.18 : 0.10)
+      }
+      return PixelSkin.elevatedColor.opacity(isPressed ? 0.86 : 0.62)
+    }
     if isProminent {
       return Color(uiColor: UIColor.blinkTint).opacity(isPressed ? 0.24 : 0.16)
     }

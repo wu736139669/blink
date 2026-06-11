@@ -87,6 +87,8 @@ class DummyVC: UIViewController {
 }
 
 class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+  private static var internalDistributionSkipsPaywall: Bool { true }
+
   var window: UIWindow? = nil
   private var _ctrl = DummyVC()
   private var _lockCtrl: UIViewController? = nil
@@ -103,6 +105,10 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
   }
 
   @objc private func _showPaywallIfNeeded() {
+    if Self.internalDistributionSkipsPaywall {
+      return
+    }
+
     let entitlements = EntitlementsManager.shared
 
     let doShowPaywall = !entitlements.hasActiveSubscriptions()
